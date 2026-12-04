@@ -1862,6 +1862,32 @@ html[data-theme='dark'] .notes-prose span:is([style*='#b91c1c'], [style*='rgb(18
     color: var(--muted);
   }
 
+  .processing-fact {
+    margin-top: 28px;
+  }
+
+  .processing-view .fact-card {
+    margin: 0;
+    padding: 16px 18px;
+  }
+
+  .processing-view .fact-card-topline {
+    font-size: 11px;
+  }
+
+  .processing-view .fact-card-content strong {
+    font-size: 15px;
+  }
+
+  .processing-view .fact-card-content > span {
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  .processing-view .fact-loading {
+    font-size: 12px;
+  }
+
   .progress-line {
     height: 5px;
     overflow: hidden;

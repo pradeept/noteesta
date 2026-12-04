@@ -28,7 +28,6 @@ import {
   MagnifyingGlassPlusIcon,
   PlusIcon,
   SidebarSimpleIcon,
-  SparkleIcon,
   TrashIcon,
   XIcon,
 } from '@phosphor-icons/react';
@@ -42,7 +41,7 @@ import { VisualCanvas } from '@/components/flow-visual';
 import { SourceIcon } from '@/components/source-icon';
 import { StudyMaterials } from '@/components/study-materials';
 import { NotesSaveGuard, useNotesGuard } from '@/components/notes-save-guard';
-import { WikipediaFactCard } from '@/components/wikipedia-fact-card';
+import { ProcessingView } from '@/components/processing-view';
 import type {
   ChatAnswer,
   Citation,
@@ -352,9 +351,6 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
             <BooksIcon size={17} /> See example
           </Link>
         </div>
-        {activePill.status === 'queued' || activePill.status === 'processing' ? (
-          <WikipediaFactCard />
-        ) : null}
         <div className="sidebar-footer [&_strong]:font-semibold">
           <span className="avatar" aria-hidden="true">
             ST
@@ -662,35 +658,6 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
         onCitation={setCitation}
       />
     </div>
-  );
-}
-
-function ProcessingView({ pill }: { pill: StudyPill }) {
-  return (
-    <section className="processing-view" aria-live="polite">
-      <SparkleIcon size={30} weight="duotone" />
-      <p>{pill.stage ?? 'Preparing your sources'}</p>
-      <h1>{pill.title}</h1>
-      <ul className="processing-sources" aria-label="Sources being processed">
-        {pill.sources.map((source) => (
-          <li key={source.id}>
-            <SourceIcon kind={source.kind} size={15} />
-            <span>{source.name}</span>
-            {source.status === 'failed' ? <span>Skipped: {source.error}</span> : null}
-          </li>
-        ))}
-      </ul>
-      <div className="progress-line" aria-label={`${pill.progress}% complete`}>
-        <span style={{ width: `${pill.progress}%` }} />
-      </div>
-      <small>{pill.progress}% complete. You can leave this page and come back.</small>
-      <div className="document-skeleton" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-        <i />
-      </div>
-    </section>
   );
 }
 
