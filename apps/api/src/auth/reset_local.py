@@ -19,6 +19,7 @@ TABLES = (
     "chunks",
     "pill_three_d",
     "pill_note_revisions",
+    "pill_quizzes",
     "users",
     "auth_sessions",
     "auth_email_tokens",

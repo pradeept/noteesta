@@ -240,3 +240,36 @@ export interface CreatePillInput {
   studyHoursPerDay?: number;
   generation?: GenerationSelection;
 }
+
+export interface QuizTopic {
+  id: string;
+  title: string;
+  parents: string[];
+  recommended: boolean;
+}
+export interface QuizOutline {
+  revisionId: string;
+  topics: QuizTopic[];
+}
+export interface QuizSummary {
+  id: string;
+  title: string;
+  difficulty: 'easy' | 'medium' | 'hard' | null;
+  count: number;
+  status: 'queued' | 'generating' | 'ready' | 'failed';
+  answered: number;
+  attempt: number;
+  score: number;
+  error?: string;
+}
+export interface SavedQuiz extends QuizSummary {
+  questions: Array<
+    Pick<Mcq, 'question' | 'choices'> &
+      Partial<Mcq> & {
+        selected?: number;
+        heading?: string;
+        excerpt?: string;
+      }
+  >;
+  revisionId: string | null;
+}

@@ -103,6 +103,7 @@ async def create_study_pill(
         parsed_materials = [MaterialKey(item) for item in json.loads(selected_materials)]
     except (ValueError, TypeError, json.JSONDecodeError) as error:
         raise HTTPException(status_code=422, detail="Selected materials are invalid.") from error
+    parsed_materials = [item for item in parsed_materials if item != MaterialKey.mcqs]
     if MaterialKey.notes not in parsed_materials:
         parsed_materials.insert(0, MaterialKey.notes)
 

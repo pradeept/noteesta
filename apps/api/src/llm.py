@@ -116,6 +116,7 @@ NOTES_SCHEMA: dict[str, Any] = {
                     "id": {"type": "string"},
                     "title": {"type": "string"},
                     "markdown": {"type": "string"},
+                    "recommended": {"type": "boolean"},
                     "evidence": {
                         "type": "array",
                         "items": {
@@ -174,16 +175,6 @@ MATERIALS_SCHEMA: dict[str, Any] = {
                 }
             )
         ),
-        "mcqs": _array(
-            _material_item(
-                {
-                    "question": {"type": "string"},
-                    "choices": _array({"type": "string"}),
-                    "correctIndex": {"type": "integer"},
-                    "explanation": {"type": "string"},
-                }
-            )
-        ),
         "trueFalse": _array(
             _material_item(
                 {
@@ -203,7 +194,7 @@ MATERIALS_SCHEMA: dict[str, Any] = {
             )
         ),
     },
-    "required": ["flashcards", "mcqs", "trueFalse", "roadmap"],
+    "required": ["flashcards", "trueFalse", "roadmap"],
 }
 
 VISUAL_SCHEMA: dict[str, Any] = {

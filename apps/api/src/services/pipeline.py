@@ -12,7 +12,6 @@ from src.common.schemas.schemas import (
     Citation,
     Flashcard,
     MaterialKey,
-    Mcq,
     NoteSection,
     RoadmapItem,
     Source,
@@ -235,43 +234,17 @@ async def process_pill(pill_id: str) -> None:
             item.value if isinstance(item, MaterialKey) else str(item)
             for item in pill.selected_materials
         }
-        requested = sorted(selected - {MaterialKey.notes.value, MaterialKey.three_d.value})
+        requested = sorted(
+            selected - {MaterialKey.notes.value, MaterialKey.three_d.value, MaterialKey.mcqs.value}
+        )
         materials_raw: dict[str, Any] = {}
-        mcq_target = _mcq_target(notes_raw) if MaterialKey.mcqs.value in requested else 0
         if requested:
             logger.info("Pill %s: generating materials: %s", pill_id, ", ".join(requested))
             materials_raw = await orchestrator.generate_materials(
                 requested_materials=json.dumps(requested),
                 study_context=json.dumps(pill.settings, ensure_ascii=False),
                 grounded_notes=grounded_notes,
-                mcq_target=mcq_target,
             )
-        mcqs = _mcqs(materials_raw.get("mcqs", []), source_lookup)
-        if mcq_target:
-            for attempt in range(2):
-                if len(mcqs) >= mcq_target:
-                    break
-                remaining = mcq_target - len(mcqs)
-                logger.info(
-                    "Pill %s: requesting %d more grounded MCQ(s), attempt %d/2",
-                    pill_id,
-                    remaining,
-                    attempt + 1,
-                )
-                supplement = await orchestrator.generate_materials(
-                    requested_materials='["mcqs"]',
-                    study_context=json.dumps(pill.settings, ensure_ascii=False),
-                    grounded_notes=grounded_notes,
-                    mcq_target=remaining,
-                    existing_mcqs=json.dumps([question.question for question in mcqs]),
-                )
-                mcqs = _merge_mcqs(mcqs, supplement.get("mcqs", []), source_lookup)
-            if len(mcqs) < mcq_target:
-                raise RuntimeError(
-                    f"Only {len(mcqs)} of {mcq_target} grounded multiple-choice questions "
-                    "could be generated. Retry this Study Pill."
-                )
-
         visuals: list[VisualSpec] = []
         try:
             await repository.update(pill_id, stage="Creating a visual summary", progress=86)
@@ -323,7 +296,7 @@ async def process_pill(pill_id: str) -> None:
             sections=sections,
             visuals=visuals,
             flashcards=_flashcards(materials_raw.get("flashcards", []), source_lookup),
-            mcqs=mcqs[:mcq_target] if mcq_target else [],
+            mcqs=pill.artifact.mcqs if pill.artifact else [],
             true_false=_true_false(materials_raw.get("trueFalse", []), source_lookup),
             roadmap=_roadmap(materials_raw.get("roadmap", [])),
             three_d=three_d,
@@ -442,6 +415,7 @@ def _note_sections(
         sections.append(
             NoteSection(
                 id=section_id,
+                recommended=item.get("recommended") is True,
                 title=title.strip(),
                 markdown=markdown.strip(),
                 citations=citations,
@@ -478,72 +452,6 @@ def _flashcards(rows: list[dict[str, Any]], sources: dict[str, Source]) -> list[
         )
         for index, row in enumerate(rows)
     ]
-
-
-def _mcq_target(notes: dict[str, Any]) -> int:
-    """Ask for five questions when the notes cover several ideas, otherwise two."""
-    sections = notes.get("sections", [])
-    word_count = sum(len(str(section.get("markdown", "")).split()) for section in sections)
-    return 5 if len(sections) >= 3 or word_count >= 180 else 2
-
-
-def _mcqs(rows: list[dict[str, Any]], sources: dict[str, Source]) -> list[Mcq]:
-    """Keep distinct questions with valid choices and source evidence."""
-    questions: list[Mcq] = []
-    seen: set[str] = set()
-    for row in rows:
-        if not isinstance(row, dict):
-            continue
-        question = row.get("question")
-        choices = row.get("choices")
-        correct_index = row.get("correctIndex")
-        explanation = row.get("explanation")
-        if (
-            not isinstance(question, str)
-            or not question.strip()
-            or not isinstance(choices, list)
-            or len(choices) not in {3, 4}
-            or any(not isinstance(choice, str) or not choice.strip() for choice in choices)
-            or len({choice.strip().casefold() for choice in choices}) != len(choices)
-            or type(correct_index) is not int
-            or not 0 <= correct_index < len(choices)
-            or not isinstance(explanation, str)
-            or not explanation.strip()
-        ):
-            continue
-        key = question.strip().casefold()
-        if key in seen:
-            continue
-        citations = _citations(row.get("evidence", []), sources)
-        if not citations:
-            continue
-        seen.add(key)
-        questions.append(
-            Mcq(
-                id=f"mcq-{len(questions) + 1}",
-                question=question.strip(),
-                choices=[choice.strip() for choice in choices],
-                correct_index=correct_index,
-                explanation=explanation.strip(),
-                citations=citations,
-            )
-        )
-    return questions
-
-
-def _merge_mcqs(
-    existing: list[Mcq], rows: list[dict[str, Any]], sources: dict[str, Source]
-) -> list[Mcq]:
-    """Add supplemental questions without changing existing question IDs."""
-    seen = {question.question.casefold() for question in existing}
-    merged = list(existing)
-    for question in _mcqs(rows, sources):
-        if question.question.casefold() in seen:
-            continue
-        seen.add(question.question.casefold())
-        question.id = f"mcq-{len(merged) + 1}"
-        merged.append(question)
-    return merged
 
 
 def _true_false(rows: list[dict[str, Any]], sources: dict[str, Source]) -> list[TrueFalseQuestion]:

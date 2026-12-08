@@ -30,7 +30,7 @@ You can self-host the workspace for your own use (without auth) or for your stud
 | Feature                   | What you can do                                                                                                                  |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | **Source-linked notes**   | Combine documents, images, audio, video files, YouTube videos, and public website pages into notes with references and passages. |
-| **Practice**              | Choose flashcards, multiple-choice and true-or-false questions, and a study roadmap.                                             |
+| **Practice**              | Generate and retake multiple-choice quizzes from saved note topics. Choose flashcards, true/false, and a roadmap at creation.                                             |
 | **Visual learning**       | Explore flow visuals and optional interactive 3D concept models.                                                                 |
 | **Local models and BYOK** | Generate with Ollama or personal keys for OpenAI, Anthropic, Gemini, Hugging Face, DeepSeek, and Z.ai.                           |
 | **Private workspaces**    | Sign in with email/password or Google; keep each account’s Pills, collections, and sources separate.                             |

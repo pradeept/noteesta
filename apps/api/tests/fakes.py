@@ -15,6 +15,8 @@ class FakeTable:
         for key, value in query.items():
             actual = document.get(key)
             if isinstance(value, dict):
+                if "$size" in value and len(actual) != value["$size"]:
+                    return False
                 if "$in" in value and actual not in value["$in"]:
                     return False
                 if "$gt" in value and (actual is None or actual <= value["$gt"]):
@@ -60,6 +62,8 @@ class FakeTable:
         document.update(update.get("$set", {}))
         for key, value in update.get("$inc", {}).items():
             document[key] = document.get(key, 0) + value
+        for key, value in update.get("$push", {}).items():
+            document.setdefault(key, []).append(value)
         for key, value in update.get("$addToSet", {}).items():
             values = document.setdefault(key, [])
             if value not in values:
@@ -71,7 +75,7 @@ class FakeTable:
                 self.apply(document, update)
                 return SimpleNamespace(matched_count=1)
         if upsert:
-            document = {"_id": str(uuid4()), **query}
+            document = {"_id": str(uuid4()), **query, **update.get("$setOnInsert", {})}
             self.apply(document, update)
             await self.insert_one(document)
         return SimpleNamespace(matched_count=0)
@@ -88,10 +92,12 @@ class FakeTable:
         elif upsert:
             await self.insert_one(replacement)
 
-    async def find_one_and_update(self, query, update):
+    async def find_one_and_update(self, query, update, *, return_document=False):
         document = await self.find_one(query)
         if document is not None:
             await self.update_one(query, update)
+            if return_document:
+                return await self.find_one({"_id": document["_id"]})
         return document
 
     async def find_one_and_delete(self, query):

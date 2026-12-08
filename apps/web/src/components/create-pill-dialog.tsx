@@ -26,7 +26,6 @@ function isYouTubeShortsLink(value: string) {
 
 const optionalMaterials: Array<{ value: MaterialKey; label: string; description: string }> = [
   { value: 'flashcards', label: 'Flashcards', description: 'Short recall prompts' },
-  { value: 'mcqs', label: 'Multiple choice', description: 'Questions with explanations' },
   { value: 'trueFalse', label: 'True or false', description: 'Fast misconception checks' },
   { value: 'roadmap', label: 'Study roadmap', description: 'A sensible learning order' },
   {
