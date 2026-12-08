@@ -13,6 +13,7 @@
 
 ### Changed
 
+- The Wikipedia fact card now appears in the main Study Pill processing panel, below the title and progress indicator, instead of the library sidebar.
 - Docker Compose pulls the latest frontend and API images from Docker Hub. The worker uses the API image.
 - The workspace model selector automatically saves your default model to the database for future sessions.
 - The website and search descriptions now position Noteesta as an open-source alternative to Turbo AI and Google NotebookLM.
