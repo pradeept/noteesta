@@ -74,6 +74,7 @@ class Source(ApiModel):
 
 
 class NoteSection(ApiModel):
+    recommended: bool = False
     id: str
     title: str
     markdown: str

@@ -440,3 +440,163 @@ test('failed saves retain drafts and prevent navigation until retry', async ({ p
   await expect(page.getByText('All changes saved')).toBeVisible();
   expect(state.saves.length).toBeGreaterThan(0);
 });
+
+test('creates a quiz on demand, resumes it, and retakes the same questions', async ({
+  page,
+}, testInfo) => {
+  await noteWorkspace(page);
+  let created = false;
+  let answers: number[] = [];
+  let attempt = 1;
+  const title = 'Cell structure, the stages of cell division, and regulation of the cell cycle';
+  const questions = [
+    'Which process divides a cell’s nucleus into two nuclei with the same chromosomes?',
+    'What do cells contain?',
+  ];
+  const summary = () => ({
+    id: 'test-quiz',
+    title,
+    count: 2,
+    difficulty: 'hard',
+    status: 'ready',
+    attempt,
+    answered: answers.length,
+    score: answers.filter((answer) => answer === 0).length,
+  });
+  const detail = () => ({
+    ...summary(),
+    revisionId: 'generated-1',
+    questions: questions.map((question, i) => ({
+      question,
+      choices: ['Mitosis', 'Meiosis', 'Transport across the cell membrane'],
+      ...(answers[i] !== undefined && {
+        correctIndex: 0,
+        selected: answers[i],
+        explanation: 'Supported by the notes.',
+        heading: 'Cell division',
+        excerpt: 'Cells divide',
+        citations: [],
+      }),
+    })),
+  });
+  await page.route('**/api/v1/pills/pill-1/quizzes**/*', handler);
+  await page.route('**/api/v1/pills/pill-1/quizzes', handler);
+  async function handler(route: import('@playwright/test').Route) {
+    const path = new URL(route.request().url()).pathname.split('/quizzes')[1];
+    const method = route.request().method();
+    const headers = {
+      'Access-Control-Allow-Origin': 'http://127.0.0.1:3100',
+      'Access-Control-Allow-Credentials': 'true',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Noteesta-Client',
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
+    };
+    if (method === 'OPTIONS') return route.fulfill({ headers, status: 204 });
+    if (path === '/topics')
+      return route.fulfill({
+        headers,
+        json: {
+          revisionId: 'generated-1',
+          topics: [
+            { id: 's0', title: 'Cell structure', recommended: true, parents: [] },
+            {
+              id: 's0-h1',
+              title: 'How membrane proteins regulate transport across the cell membrane',
+              recommended: false,
+              parents: ['s0'],
+            },
+            { id: 's1', title: 'Cell division', recommended: true, parents: [] },
+            { id: 's2', title: 'Cell metabolism', recommended: false, parents: [] },
+          ],
+        },
+      });
+    if (!path && method === 'POST') {
+      expect(route.request().postDataJSON()).toMatchObject({
+        count: 2,
+        difficulty: 'hard',
+        topics: ['s1'],
+        revisionId: 'generated-1',
+      });
+      created = true;
+      return route.fulfill({ headers, json: summary(), status: 202 });
+    }
+    if (!path) return route.fulfill({ headers, json: created ? [summary()] : [] });
+    if (path.endsWith('/answer')) answers.push(route.request().postDataJSON().choice);
+    if (path.endsWith('/reset')) {
+      answers = [];
+      attempt++;
+    }
+    if (path.endsWith('/passage'))
+      return route.fulfill({ headers, json: { text: 'Cells divide through mitosis.' } });
+    return route.fulfill({ headers, json: detail() });
+  }
+  await page.getByRole('button', { name: 'Quizzes', exact: true }).click();
+  const quizBuilder = page.locator('.quiz-builder');
+  const whole = quizBuilder.getByRole('checkbox', { name: 'Whole note' });
+  const topic = quizBuilder.getByRole('checkbox', { name: 'Cell division' });
+  await expect(whole).not.toBeChecked();
+  await expect(topic).toBeChecked();
+  for (const control of [whole, topic]) {
+    const box = await control.boundingBox();
+    const label = await control.locator('..').locator('span').boundingBox();
+    expect(box!.width).toBeLessThanOrEqual(20);
+    expect(box!.height).toBeLessThanOrEqual(20);
+    expect(label!.x - (box!.x + box!.width)).toBeLessThanOrEqual(16);
+  }
+  await page
+    .locator('.quiz-workspace')
+    .screenshot({ path: testInfo.outputPath('quiz-desktop.png') });
+
+  const desktop = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await quizBuilder.getByText('All headings and sections').click();
+  const child = quizBuilder.getByRole('checkbox', { name: /How membrane proteins/ });
+  await expect(child).toBeDisabled();
+  await expect(child).toBeChecked();
+  expect(await quizBuilder.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+    true,
+  );
+  await quizBuilder.screenshot({ path: testInfo.outputPath('quiz-mobile.png') });
+  await quizBuilder.getByText('All headings and sections').click();
+  await page.setViewportSize(desktop);
+  await quizBuilder.getByRole('checkbox', { name: 'Cell structure' }).uncheck();
+  await page.getByLabel('Questions', { exact: true }).fill('2');
+  await page.getByLabel('Difficulty').selectOption('hard');
+  await page.getByRole('button', { name: 'Generate quiz' }).click();
+  await page.getByRole('button', { name: 'Start quiz' }).click();
+  const attemptPanel = page.locator('.quiz-attempt');
+  const prompt = attemptPanel.getByRole('heading', { level: 2, name: questions[0] });
+  const topicTag = attemptPanel.getByText(title, { exact: true });
+  await expect(prompt).toBeVisible();
+  await expect(topicTag).toBeVisible();
+  expect(await prompt.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThan(
+    await topicTag.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
+  );
+  await attemptPanel.screenshot({ path: testInfo.outputPath('quiz-question-desktop.png') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const choiceWidths = await attemptPanel
+    .locator('.quiz-options button')
+    .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().width));
+  expect(new Set(choiceWidths).size).toBe(1);
+  expect(await attemptPanel.evaluate((el) => el.scrollWidth)).toBe(
+    await attemptPanel.evaluate((el) => el.clientWidth),
+  );
+  await attemptPanel.screenshot({ path: testInfo.outputPath('quiz-question-mobile.png') });
+  await page.setViewportSize(desktop);
+  await page.getByRole('button', { name: 'A Mitosis' }).click();
+  await expect(page.getByText('Supported by the notes.')).toBeVisible();
+  await page.getByText('Saved passage · Cell division').click();
+  await expect(page.locator('.quiz-workspace details')).toContainText(
+    'Cells divide through mitosis.',
+  );
+  await page.reload();
+  await page.getByRole('button', { name: 'Quizzes', exact: true }).click();
+  await page.getByRole('button', { name: 'Resume', exact: true }).click();
+  await expect(page.getByText(questions[1])).toBeVisible();
+  await page.getByRole('button', { name: 'B Meiosis' }).click();
+  await page.getByRole('button', { name: 'View score' }).click();
+  await expect(page.getByText('Score 1 / 2')).toBeVisible();
+  await page.getByRole('button', { name: 'Reset progress' }).click();
+  await page.getByRole('button', { name: 'Confirm reset' }).click();
+  await expect(page.getByText(questions[0])).toBeVisible();
+  await expect(page.getByRole('button', { name: 'A Mitosis' })).toBeEnabled();
+});

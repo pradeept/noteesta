@@ -11,6 +11,8 @@ import { FlowVisual } from '@/components/flow-visual';
 import { ThreeDMaterial } from '@/components/three-d-material';
 import type { Citation, MaterialKey, StudyArtifact, VisualSpec } from '@/lib/types';
 
+const QuizWorkspace = dynamic(() => import('@/components/quiz-workspace'));
+
 const NotesEditor = dynamic(
   () => import('@/components/notes-editor').then((module) => module.NotesEditor),
   { ssr: false, loading: () => <p role="status">Opening notes editor…</p> },
@@ -47,8 +49,13 @@ export function StudyMaterials({
   const reduce = useReducedMotion();
   const [active, setActive] = useState<MaterialKey>('notes');
   const tabs = useMemo(
-    () => ['notes', ...selectedMaterials.filter((item) => item !== 'notes')] as MaterialKey[],
-    [selectedMaterials],
+    () =>
+      [
+        'notes',
+        ...(isDemo ? [] : ['mcqs']),
+        ...selectedMaterials.filter((item) => item !== 'notes' && (isDemo || item !== 'mcqs')),
+      ] as MaterialKey[],
+    [selectedMaterials, isDemo],
   );
 
   return (
@@ -71,7 +78,9 @@ export function StudyMaterials({
                 transition={{ duration: reduce ? 0 : 0.2, ease: [0.16, 1, 0.3, 1] }}
               />
             ) : null}
-            <span className="tab-label">{tabLabels[tab]}</span>
+            <span className="tab-label">
+              {tab === 'mcqs' && !isDemo ? 'Quizzes' : tabLabels[tab]}
+            </span>
             {tab === 'flashcards' ? <span>{artifact.flashcards.length}</span> : null}
           </button>
         ))}
@@ -98,7 +107,13 @@ export function StudyMaterials({
         {active === 'flashcards' ? (
           <Flashcards artifact={artifact} onCitation={onCitation} />
         ) : null}
-        {active === 'mcqs' ? <Mcqs artifact={artifact} onCitation={onCitation} /> : null}
+        {active === 'mcqs' ? (
+          isDemo ? (
+            <Mcqs artifact={artifact} onCitation={onCitation} />
+          ) : (
+            <QuizWorkspace pillId={pillId} onCitation={onCitation} />
+          )
+        ) : null}
         {active === 'trueFalse' ? <TrueFalse artifact={artifact} onCitation={onCitation} /> : null}
         {active === 'roadmap' ? (
           <Roadmap

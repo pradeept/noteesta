@@ -15,8 +15,7 @@ from src.pills.schemas import StudyPill, StudyPillUpdate
 from src.prompts import render_prompt
 from src.repository import _deserialize, _serialize
 from src.services.extraction import ExtractedSegment, chunk_segments
-from src.services.orchestration import StudyPillOrchestrator
-from src.services.pipeline import _mcq_target, _mcqs, _merge_mcqs, _note_sections
+from src.services.pipeline import _note_sections
 from src.services.rendering import render_visual
 from src.services.youtube import youtube_video_url
 
@@ -223,47 +222,3 @@ def test_note_sections_infer_missing_title_and_id_from_markdown() -> None:
     assert sections[0].id == "light-reactions"
     assert sections[0].title == "Light reactions"
     assert sections[0].citations[0].source_name == "lesson.png"
-
-
-def test_mcq_count_responds_to_note_depth_and_discards_duplicates() -> None:
-    source = Source(id="source-1", name="lesson.png", kind="image", detail="1 page")
-    evidence = [{"sourceId": source.id, "locator": "page 1", "excerpt": "supported"}]
-    row = {
-        "question": "What forms after cleavage?",
-        "choices": ["Morula", "Neuron", "Placenta"],
-        "correctIndex": 0,
-        "explanation": "Cleavage produces a morula.",
-        "evidence": evidence,
-    }
-
-    assert _mcq_target({"sections": [{"markdown": "A brief note."}]}) == 2
-    assert _mcq_target({"sections": [{"markdown": "One"}] * 3}) == 5
-    assert _mcq_target({"sections": [{"markdown": "word " * 180}]}) == 5
-    repeated = _mcqs([row, {**row, "question": "what forms after cleavage?"}], {source.id: source})
-    assert len(repeated) == 1
-    merged = _merge_mcqs(
-        _mcqs([row], {source.id: source}),
-        [row, {**row, "question": "Where does implantation occur?"}],
-        {source.id: source},
-    )
-    assert [question.id for question in merged] == ["mcq-1", "mcq-2"]
-    assert not _mcqs([{**row, "evidence": []}], {source.id: source})
-
-
-@pytest.mark.asyncio
-async def test_materials_job_requests_mcq_minimum_in_prompt_and_schema() -> None:
-    class FakeLlm:
-        async def generate_json(self, prompt, schema, *, num_predict):
-            assert "MCQ_TARGET: 5" in prompt
-            assert "EXISTING_MCQS: []" in prompt
-            assert schema["properties"]["mcqs"]["minItems"] == 5
-            assert num_predict >= 5000
-            return {"mcqs": []}
-
-    result = await StudyPillOrchestrator(FakeLlm()).generate_materials(
-        requested_materials='["mcqs"]',
-        study_context="{}",
-        grounded_notes="{}",
-        mcq_target=5,
-    )
-    assert result == {"mcqs": []}

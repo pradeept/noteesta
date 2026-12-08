@@ -62,18 +62,17 @@ describe('new Study Pill defaults', () => {
     expect(detailLevel?.value).toBe('balanced');
     expect(learnerLevel?.value).toBe('intermediate');
     expect(flashcards?.checked).toBe(true);
-    expect(multipleChoice?.checked).toBe(false);
+    expect(multipleChoice).toBeNull();
 
     fireEvent.change(detailLevel!, { target: { value: 'concise' } });
     fireEvent.change(learnerLevel!, { target: { value: 'advanced' } });
     fireEvent.click(flashcards!);
-    fireEvent.click(multipleChoice!);
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     fireEvent.click(screen.getByRole('button', { name: 'Open new pill' }));
 
     expect(document.querySelector<HTMLSelectElement>('#detail-level')?.value).toBe('balanced');
     expect(document.querySelector<HTMLSelectElement>('#learner-level')?.value).toBe('intermediate');
     expect(document.querySelector<HTMLInputElement>('#material-flashcards')?.checked).toBe(true);
-    expect(document.querySelector<HTMLInputElement>('#material-mcqs')?.checked).toBe(false);
+    expect(document.querySelector<HTMLInputElement>('#material-mcqs')).toBeNull();
   });
 });

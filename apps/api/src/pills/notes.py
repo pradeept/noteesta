@@ -282,6 +282,7 @@ def generated_content(artifact: StudyArtifact) -> dict:
             }
         )
     return {
+        "recommended_sections": [s.id for s in artifact.sections if s.recommended],
         "document": None,
         "generated": {"summary": artifact.summary, "sections": sections},
         "references": references,
@@ -340,6 +341,7 @@ class NotesRepository:
             "pill_id": pill.id,
             "user_id": pill.user_id,
             **{key: content[key] for key in ("document", "generated", "references", "visuals")},
+            "recommended_sections": content.get("recommended_sections", []),
             "kind": kind,
             "created_at": now,
             "group_id": previous["group_id"] if grouped else str(uuid4()),

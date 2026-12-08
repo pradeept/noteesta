@@ -237,3 +237,15 @@ export async function exportPill(id: string): Promise<Blob> {
   const response = await authenticatedFetch(`/pills/${id}/export`, { method: 'POST' });
   return response.blob();
 }
+
+export function quizRequest<T>(
+  pillId: string,
+  path = '',
+  method = 'GET',
+  body?: object,
+): Promise<T> {
+  return request<T>(`/pills/${pillId}/quizzes${path}`, {
+    method,
+    ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  });
+}

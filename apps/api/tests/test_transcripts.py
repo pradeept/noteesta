@@ -207,7 +207,7 @@ async def test_worker_preserves_cue_timeline_in_notes_and_indexes_full_transcrip
         title="Biology lecture",
         subject="Biology",
         sources=[source],
-        selected_materials=["notes"],
+        selected_materials=["notes", "mcqs"],  # A Pill queued by an older client.
     )
     db = SimpleNamespace(
         pills=FakeTable([_serialize(pill)]),
@@ -233,6 +233,7 @@ async def test_worker_preserves_cue_timeline_in_notes_and_indexes_full_transcrip
                 "sections": [
                     {
                         "id": f"topic-{index}",
+                        "recommended": index == 0,
                         "title": f"Topic {index}",
                         "markdown": analysis["claims"][0]["text"],
                         "evidence": [{"sourceId": source.id, **analysis["claims"][0]}],
@@ -272,6 +273,9 @@ async def test_worker_preserves_cue_timeline_in_notes_and_indexes_full_transcrip
     await pipeline.process_pill(pill.id)
 
     stored = db.pills.documents[pill.id]
+    assert not stored["artifact"]["mcqs"]
+    revision = db.pill_note_revisions.documents[stored["notes_revision_id"]]
+    assert revision["recommended_sections"] == ["topic-0"]
     assert stored["status"] == "ready"
     assert stored["sources"][0]["caption_track_kind"] == "ASR"
     assert [section["citations"][0]["locator"] for section in stored["artifact"]["sections"]] == [

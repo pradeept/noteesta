@@ -38,6 +38,7 @@ async def ensure_indexes() -> None:
         await table.create_index("expires_at", expireAfterSeconds=0)
     await database.auth_email_tokens.create_index("user_id")
     await database.pills.create_index([("user_id", ASCENDING), ("updated_at", ASCENDING)])
+    await database.pill_quizzes.create_index([("user_id", 1), ("pill_id", 1), ("created_at", -1)])
     await database.pill_note_revisions.create_index(
         [("user_id", ASCENDING), ("pill_id", ASCENDING)]
     )

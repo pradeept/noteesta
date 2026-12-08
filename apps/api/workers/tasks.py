@@ -74,3 +74,26 @@ def process_pill_task(self, pill_id: str) -> None:
     )
     asyncio.run(_process_pill_in_worker(self, pill_id))
     logger.info("Pill %s: task completed", pill_id)
+
+
+@celery_app.task(
+    bind=True,
+    name="noteesta.generate_quiz",
+    reject_on_worker_lost=True,
+    autoretry_for=(PyMongoError,),
+    retry_backoff=True,
+    max_retries=2,
+)
+def generate_quiz_task(self, quiz_id: str, job: str) -> None:
+    from src.services.quizzes import build_quiz
+
+    async def run():
+        try:
+            recovering = bool(
+                self.request.retries or (self.request.delivery_info or {}).get("redelivered")
+            )
+            await build_quiz(get_database(), quiz_id, job, redelivered=recovering)
+        finally:
+            await close_database()
+
+    asyncio.run(run())

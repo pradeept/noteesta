@@ -73,6 +73,8 @@ def api(monkeypatch):
 def test_create_pill_persists_sources_and_queues_processing(api, source_kind):
     client, database, storage, queue = api
     form = {"title": "New pill", "subject": "Biology"}
+    if source_kind == "mixed":
+        form["selected_materials"] = '["mcqs", "trueFalse"]'
     upload = {}
     if source_kind in {"file", "mixed"}:
         upload["files"] = ("notes.txt", b"Cell biology", "text/plain")
@@ -86,6 +88,8 @@ def test_create_pill_persists_sources_and_queues_processing(api, source_kind):
     assert "userId" not in body
     assert "objectKey" not in body["sources"][0]
     document = database.pills.documents[body["id"]]
+    if source_kind == "mixed":
+        assert body["selectedMaterials"] == ["notes", "trueFalse"]
     if upload:
         storage.put_bytes.assert_awaited_once()
         assert document["sources"][0]["object_key"] == storage.put_bytes.call_args.args[0]

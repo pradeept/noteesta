@@ -16,6 +16,7 @@ from src.health.router import health_router
 from src.library.router import router as library_router
 from src.models.router import router as models_router
 from src.pills.notes import router as notes_router
+from src.pills.quizzes import router as quizzes_router
 from src.pills.router import pills_router
 from src.settings.router import router as settings_router
 from src.sources.router import router as sources_router
@@ -76,6 +77,7 @@ async def private_cache_headers(request, call_next):
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(health_router, prefix="/api/v1")
 app.include_router(pills_router, prefix="/api/v1")
+app.include_router(quizzes_router, prefix="/api/v1")
 app.include_router(notes_router, prefix="/api/v1")
 app.include_router(collections_router, prefix="/api/v1")
 app.include_router(library_router, prefix="/api/v1")
