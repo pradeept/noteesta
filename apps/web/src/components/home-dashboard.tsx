@@ -117,7 +117,8 @@ export function HomeDashboard() {
         model: selected.model,
       },
     });
-    toast.success('Study Pill created. Your sources are being processed.');
+    if (pill.error) toast.error(pill.error);
+    else toast.success('Study Pill created. Your sources are being processed.');
     setCreateOpen(false);
     router.push(`/pills/${pill.id}`);
   }

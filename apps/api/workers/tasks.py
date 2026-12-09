@@ -1,11 +1,17 @@
 import asyncio
 import logging
+import time
+from contextlib import suppress
+from uuid import uuid4
 
 import httpx
 from botocore.exceptions import BotoCoreError, ClientError
+from celery.exceptions import Reject
+from celery.utils.time import get_exponential_backoff_interval
 from pymongo.errors import PyMongoError
 
 from src.database import close_database, get_database
+from src.pills.generation_run import GenerationLeaseLost, GenerationRun, stopped_changes
 from src.repository import PillRepository
 from src.services.pipeline import process_pill
 from workers.celery_app import celery_app
@@ -21,59 +27,108 @@ RETRYABLE_ERRORS = (
 )
 
 
-async def _process_pill_in_worker(self, pill_id: str) -> None:
-    """Keep all task database work on one loop and close its client with that loop."""
-
+async def _process_pill_in_worker(
+    pill_id: str, job_id: str, ordinal: int, *, legacy: bool, can_retry: bool
+) -> tuple[Exception, int] | None:
+    """Keep the claim, heartbeat, and pipeline on the same database event loop."""
     try:
-        await process_pill(pill_id)
-    except RETRYABLE_ERRORS:
-        will_retry = self.request.retries < self.max_retries
-        logger.exception(
-            "Pill %s: temporary dependency failure on attempt %d/%d%s",
-            pill_id,
-            self.request.retries + 1,
-            self.max_retries + 1,
-            "; scheduling a retry" if will_retry else "; retries exhausted",
-        )
-        if will_retry:
+        try:
+            run = await GenerationRun.claim(
+                PillRepository(get_database()), pill_id, job_id, ordinal, legacy=legacy
+            )
+        except PyMongoError as error:
+            if can_retry:
+                return error, ordinal
+            raise
+        if not run:
+            return None
+
+        heartbeat = asyncio.create_task(run.heartbeat())
+        started = time.monotonic()
+        try:
+            await process_pill(pill_id, run)
+        except GenerationLeaseLost:
+            logger.info("Pill %s: generation attempt lost its lease", pill_id)
+        except Exception as error:
+            logger.exception("Pill %s: generation attempt failed", pill_id)
+            duration = (run.pill.processing_duration_seconds or 0) + max(
+                1, round(time.monotonic() - started)
+            )
             try:
-                await PillRepository(get_database()).update(
-                    pill_id,
-                    status="queued",
-                    stage=(
-                        "Temporary service issue; retrying "
-                        f"(attempt {self.request.retries + 2} of {self.max_retries + 1})"
-                    ),
-                    error=None,
+                if isinstance(error, RETRYABLE_ERRORS) and can_retry:
+                    await run.update(
+                        status="queued",
+                        stage="Temporary service issue; retrying",
+                        generation_retry=ordinal + 1,
+                        generation_attempt_id=None,
+                        generation_lease_until=None,
+                        processing_duration_seconds=duration,
+                    )
+                    return error, ordinal + 1
+                await run.update(
+                    **stopped_changes(run.pill, str(error)), processing_duration_seconds=duration
                 )
-            except Exception:
-                logger.exception("Pill %s: could not record automatic retry status", pill_id)
-        raise
-    except Exception:
-        logger.exception("Pill %s: task failed with a non-retryable error", pill_id)
-        raise
+            except GenerationLeaseLost:
+                return None
+            raise
+        finally:
+            heartbeat.cancel()
+            with suppress(asyncio.CancelledError):
+                await heartbeat
+    finally:
+        await close_database()
+    return None
+
+
+async def _record_retry_dispatch_failure(pill_id: str, job_id: str | None, ordinal: int) -> None:
+    try:
+        repository = PillRepository(get_database())
+        pill = await repository.get(pill_id)
+        if pill:
+            await repository.transition(
+                {
+                    "_id": pill_id,
+                    "status": "queued",
+                    "generation_job_id": job_id,
+                    "generation_retry": ordinal,
+                },
+                **stopped_changes(pill, "Could not reach the generation queue. Retry generation."),
+            )
     finally:
         await close_database()
 
 
-@celery_app.task(
-    bind=True,
-    name="noteesta.process_pill",
-    autoretry_for=RETRYABLE_ERRORS,
-    retry_backoff=True,
-    retry_jitter=True,
-    max_retries=2,
-)
-def process_pill_task(self, pill_id: str) -> None:
-    logger.info(
-        "Pill %s: task %s received (attempt %d/%d)",
-        pill_id,
-        self.request.id,
-        self.request.retries + 1,
-        self.max_retries + 1,
+@celery_app.task(bind=True, name="noteesta.process_pill", max_retries=2)
+def process_pill_task(self, pill_id: str, job_id: str | None = None, ordinal: int = 0) -> None:
+    active_job = job_id or self.request.id or str(uuid4())
+    retry = asyncio.run(
+        _process_pill_in_worker(
+            pill_id,
+            active_job,
+            ordinal,
+            legacy=job_id is None,
+            can_retry=self.request.retries < self.max_retries,
+        )
     )
-    asyncio.run(_process_pill_in_worker(self, pill_id))
-    logger.info("Pill %s: task completed", pill_id)
+    if retry is None:
+        return
+    error, next_ordinal = retry
+    # A claim failure keeps the legacy message shape until its job is first recorded.
+    retry_job = job_id if next_ordinal == ordinal else active_job
+    try:
+        raise self.retry(
+            args=(pill_id, retry_job, next_ordinal),
+            exc=error,
+            countdown=get_exponential_backoff_interval(
+                factor=1, retries=self.request.retries, maximum=600, full_jitter=True
+            ),
+        )
+    except Reject:
+        try:
+            asyncio.run(_record_retry_dispatch_failure(pill_id, retry_job, next_ordinal))
+        except PyMongoError:
+            logger.exception("Pill %s: could not record retry dispatch failure", pill_id)
+        raise
 
 
 @celery_app.task(

@@ -40,7 +40,6 @@ export function UserMenu() {
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content className="account-menu" sideOffset={8} align="end">
-            <DropdownMenu.Label>{user.email}</DropdownMenu.Label>
             <DropdownMenu.Item asChild>
               <Link href="/settings">Settings</Link>
             </DropdownMenu.Item>

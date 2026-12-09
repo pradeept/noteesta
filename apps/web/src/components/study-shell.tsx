@@ -17,7 +17,6 @@ import { useRouter } from 'next/navigation';
 import { motion, useReducedMotion } from 'motion/react';
 import { AlertDialog } from 'radix-ui';
 import {
-  BooksIcon,
   PillIcon,
   ChatCircleDotsIcon,
   DownloadSimpleIcon,
@@ -116,11 +115,11 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
   async function handleCreate(input: CreatePillInput) {
     await flushNotes();
     const pill = await mutations.create.mutateAsync(input);
-    setPills((current) => [pill, ...current.filter((item) => item.id !== pill.id)]);
     setActiveId(pill.id);
     router.push(`/pills/${pill.id}`);
     setMobileOpen(false);
-    notify('Study Pill created. Your sources are being processed.');
+    if (pill.error) toast.error(pill.error);
+    else notify('Study Pill created. Your sources are being processed.');
   }
 
   async function handleExport() {
@@ -149,10 +148,20 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
     try {
       await flushNotes();
       const updated = await mutations.retry.mutateAsync(activePill.id);
-      setPills((current) => current.map((pill) => (pill.id === updated.id ? updated : pill)));
-      notify('Generation queued again.');
+      if (updated.error) toast.error(updated.error);
+      else notify('Generation queued again.');
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : 'Generation could not be retried.');
+    }
+  }
+
+  async function handleStop() {
+    if (!activePill?.generationInterrupted) return;
+    try {
+      await mutations.stop.mutateAsync(activePill.id);
+      notify('Generation stopped.');
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Generation could not be stopped.');
     }
   }
 
@@ -347,9 +356,6 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
             onMove={handleMovePills}
           />
           {loadingLibrary ? <LibrarySkeleton /> : null}
-          <Link href="/app" className="example-link mt-4 text-muted quiet-button">
-            <BooksIcon size={17} /> See example
-          </Link>
         </div>
         <div className="sidebar-footer [&_strong]:font-semibold">
           <span className="avatar" aria-hidden="true">
@@ -449,9 +455,14 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
           </p>
         ) : null}
         {activePill.status === 'queued' || activePill.status === 'processing' ? (
-          <ProcessingView pill={activePill} />
+          <ProcessingView
+            pill={activePill}
+            onStop={handleStop}
+            onRestart={handleRetry}
+            recoveryPending={mutations.stop.isPending || mutations.retry.isPending}
+          />
         ) : activePill.status === 'failed' ? (
-          <FailedView pill={activePill} onRetry={handleRetry} />
+          <FailedView pill={activePill} onRetry={handleRetry} pending={mutations.retry.isPending} />
         ) : activePill.artifact ? (
           <div className="document-layout">
             <article className="document-column max-w-[75ch] [&_>_h1]:text-[38px] [&_>_h1]:font-[650] [&_>_h1]:[margin:20px_0_12px] [&_>_h1]:leading-[1.16] [&_>_h1]:tracking-[-0.035em] [&_>_h1]:[overflow-wrap:anywhere] max-[761px]:[&_>_h1]:text-[30px]">
@@ -661,7 +672,15 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
   );
 }
 
-function FailedView({ pill, onRetry }: { pill: StudyPill; onRetry: () => void }) {
+function FailedView({
+  pill,
+  onRetry,
+  pending,
+}: {
+  pill: StudyPill;
+  onRetry: () => void;
+  pending: boolean;
+}) {
   return (
     <section className="failed-view">
       <h1>Generation stopped</h1>
@@ -677,8 +696,9 @@ function FailedView({ pill, onRetry }: { pill: StudyPill; onRetry: () => void })
         type="button"
         className="primary-button min-h-[42px] rounded-[10px] whitespace-nowrap font-semibold shadow-none"
         onClick={onRetry}
+        disabled={pending}
       >
-        Retry generation
+        {pending ? 'Retrying…' : 'Retry generation'}
       </button>
     </section>
   );

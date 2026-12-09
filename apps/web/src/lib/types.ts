@@ -184,6 +184,7 @@ export interface StudyPill {
   notesRevisionId?: string | null;
   updatedAt: string;
   processingDurationSeconds?: number | null;
+  generationInterrupted?: boolean;
   error?: string;
   isDemo?: boolean;
 }

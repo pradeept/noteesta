@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import type { NoteDocument, NoteVersion, Source } from '../src/lib/types';
+import type { NoteDocument, NoteVersion, Source, StudyPill } from '../src/lib/types';
 
 test('website citations show saved dates and skipped pages do not disable regeneration', async ({
   page,
@@ -52,12 +52,13 @@ for (const mixed of [false, true]) {
     const website = { url: 'https://example.com/loops', title: 'Learning Python loops' };
     const linked = { url: 'https://example.com/lists', title: 'Python lists' };
     const headers = {
-      'Access-Control-Allow-Origin': 'http://127.0.0.1:3100',
+      'Access-Control-Allow-Origin': new URL(page.url()).origin,
       'Access-Control-Allow-Credentials': 'true',
       'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Noteesta-Client',
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     };
     let submitted = '';
+    let queuedListReads = 0;
     const created = {
       id: 'website-pill',
       title: 'Python sources',
@@ -68,7 +69,8 @@ for (const mixed of [false, true]) {
       selectedMaterials: ['notes'],
       sources: [],
       generation: { provider: 'ollama', model: 'local' },
-      updatedAt: new Date().toISOString(),
+      updatedAt: new Date(Date.now() + 60_000).toISOString(),
+      tags: [],
     };
     await page.route('**/api/v1/sources/web/discover', (route) =>
       route.fulfill({
@@ -84,6 +86,22 @@ for (const mixed of [false, true]) {
         return route.fulfill({ json: created, status: 202, headers });
       }
       if (request.url().endsWith('/website-pill')) return route.fulfill({ json: created, headers });
+      if (submitted) {
+        queuedListReads += 1;
+        return route.fulfill({
+          json: [
+            {
+              ...created,
+              id: 'pill-1',
+              title: 'Understanding cells',
+              status: 'ready',
+              updatedAt: '2025-01-01T00:00:00Z',
+            },
+            created,
+          ],
+          headers,
+        });
+      }
       return route.fallback();
     });
     if (mixed) await page.getByRole('button', { name: 'Open library', exact: true }).click();
@@ -91,12 +109,57 @@ for (const mixed of [false, true]) {
     const dialog = page.getByRole('dialog', { name: 'What are you learning?' });
     await dialog.getByLabel('Title', { exact: true }).fill('Python sources');
     await dialog.getByLabel('Subject', { exact: true }).fill('Programming');
+    const websiteLinks = dialog.getByLabel('Website links', { exact: true });
+    await expect(websiteLinks).toHaveAttribute('placeholder', 'https://example.com/lesson');
+    await expect(websiteLinks).toHaveAccessibleDescription(/one public URL per line/i);
+    for (const theme of ['light', 'dark']) {
+      const appearance = await websiteLinks.evaluate((input, theme) => {
+        const root = document.documentElement;
+        const previous = root.dataset.theme;
+        root.dataset.theme = theme;
+        const canvas = document.createElement('canvas').getContext('2d')!;
+        function luminance(color: string) {
+          canvas.clearRect(0, 0, 1, 1);
+          canvas.fillStyle = color;
+          canvas.fillRect(0, 0, 1, 1);
+          const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data].map((value) => {
+            const channel = value / 255;
+            return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        }
+        const placeholder = getComputedStyle(input, '::placeholder');
+        const weight = placeholder.fontWeight;
+        const text = luminance(placeholder.color);
+        const background = luminance(getComputedStyle(input).backgroundColor);
+        if (previous) root.dataset.theme = previous;
+        else delete root.dataset.theme;
+        return {
+          weight,
+          contrast: (Math.max(text, background) + 0.05) / (Math.min(text, background) + 0.05),
+        };
+      }, theme);
+      expect(appearance.weight).toBe('400');
+      expect(appearance.contrast).toBeGreaterThanOrEqual(4.5);
+    }
     if (mixed) {
       await dialog.locator('#source-files').setInputFiles({
         name: 'notes.txt',
         mimeType: 'text/plain',
         buffer: Buffer.from('Practice Python loops.'),
       });
+      const original = dialog.getByRole('list', { name: 'Selected files' });
+      await expect(original).toContainText('notes.txt');
+      const chooser = page.waitForEvent('filechooser');
+      await dialog.locator('#source-files').click();
+      await chooser;
+      // Headless Chromium intercepts the OS picker. Send the cancel event the picker emits.
+      await dialog
+        .locator('#source-files')
+        .dispatchEvent('cancel', { bubbles: true, cancelable: false });
+      await expect(dialog).toBeVisible();
+      await expect(original).toContainText('notes.txt');
+      await expect(dialog.getByLabel('Title', { exact: true })).toHaveValue('Python sources');
       await dialog.getByLabel('YouTube link', { exact: true }).fill('https://youtu.be/83iyz_5rN8c');
     }
     await dialog.getByLabel('Website links', { exact: true }).fill(website.url);
@@ -126,8 +189,92 @@ for (const mixed of [false, true]) {
       expect(submitted).toContain('https://youtu.be/83iyz_5rN8c');
     }
     await expect(dialog).not.toBeVisible();
+    await expect(page).toHaveURL(/\/pills\/website-pill$/);
+    const rows = page.locator('#library-pill-list').getByRole('button');
+    if (mixed) await page.getByRole('button', { name: 'Open library', exact: true }).click();
+    await expect(rows.first()).toContainText('Python sources');
+    await expect.poll(() => queuedListReads, { timeout: 10_000 }).toBeGreaterThan(1);
+    await expect(rows.first()).toContainText('Python sources');
+    await page.reload();
+    if (mixed) await page.getByRole('button', { name: 'Open library', exact: true }).click();
+    await expect(rows.first()).toContainText('Python sources');
+    await expect(rows.first().getByRole('img', { name: 'Waiting for a worker' })).toBeVisible();
+    await expect(rows.nth(1)).toContainText('Understanding cells');
+    await page.getByRole('button', { name: 'New Study Pill', exact: true }).first().click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).not.toBeVisible();
   });
 }
+
+test('recovers a generation after its worker stops responding', async ({ page }) => {
+  await noteWorkspace(page);
+  let pill: StudyPill = {
+    id: 'interrupted-pill',
+    title: 'Interrupted Study Pill',
+    subject: 'Biology',
+    tags: [],
+    status: 'processing',
+    progress: 50,
+    stage: 'Writing cited study notes',
+    selectedMaterials: ['notes'],
+    sources: [],
+    generation: { provider: 'ollama', model: 'local' },
+    updatedAt: new Date().toISOString(),
+  };
+  const calls: string[] = [];
+  await page.route(
+    /\/api\/v1\/pills(?:\/interrupted-pill(?:\/(?:stop|retry))?)?$/,
+    async (route) => {
+      const request = route.request();
+      const headers = {
+        'Access-Control-Allow-Origin': request.headers().origin ?? new URL(page.url()).origin,
+        'Access-Control-Allow-Credentials': 'true',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Noteesta-Client',
+        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      };
+      if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      const path = new URL(request.url()).pathname;
+      if (request.method() === 'POST') {
+        calls.push(path.split('/').at(-1)!);
+        pill = path.endsWith('/stop')
+          ? {
+              ...pill,
+              status: 'failed',
+              error: 'The worker lost its connection.',
+              generationInterrupted: false,
+            }
+          : {
+              ...pill,
+              status: 'queued',
+              progress: 2,
+              stage: 'Waiting for a worker',
+              generationInterrupted: false,
+              error: undefined,
+            };
+      }
+      return route.fulfill({ json: path.endsWith('/pills') ? [pill] : pill, headers });
+    },
+  );
+  await page.goto('/pills/interrupted-pill');
+  const stop = page.getByRole('button', { name: 'Stop generation', exact: true });
+  const restart = page.getByRole('button', { name: 'Restart generation', exact: true });
+  await expect(page.getByText('Writing cited study notes')).toBeVisible();
+  await expect(stop).toHaveCount(0);
+  await expect(restart).toHaveCount(0);
+  pill = { ...pill, generationInterrupted: true };
+  await expect(stop).toBeVisible();
+  await restart.click();
+  await expect(page.getByText('Waiting for a worker', { exact: true })).toBeVisible();
+  await expect(stop).toHaveCount(0);
+  pill = { ...pill, status: 'processing', generationInterrupted: true };
+  await expect(stop).toBeVisible();
+  await stop.click();
+  await expect(page.getByRole('heading', { name: 'Generation stopped' })).toBeVisible();
+  await page.getByRole('button', { name: 'Retry generation', exact: true }).click();
+  await expect(page.getByText('Waiting for a worker', { exact: true })).toBeVisible();
+  expect(calls).toEqual(['retry', 'stop', 'retry']);
+});
 
 async function noteWorkspace(page: Page, extraSources: Source[] = []) {
   const citation = {
@@ -203,7 +350,7 @@ async function noteWorkspace(page: Page, extraSources: Source[] = []) {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace('/api/v1', '');
     const headers = {
-      'Access-Control-Allow-Origin': 'http://127.0.0.1:3100',
+      'Access-Control-Allow-Origin': route.request().headers().origin ?? new URL(page.url()).origin,
       'Access-Control-Allow-Credentials': 'true',
       'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Noteesta-Client',
       'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
@@ -485,7 +632,7 @@ test('creates a quiz on demand, resumes it, and retakes the same questions', asy
     const path = new URL(route.request().url()).pathname.split('/quizzes')[1];
     const method = route.request().method();
     const headers = {
-      'Access-Control-Allow-Origin': 'http://127.0.0.1:3100',
+      'Access-Control-Allow-Origin': route.request().headers().origin ?? new URL(page.url()).origin,
       'Access-Control-Allow-Credentials': 'true',
       'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Noteesta-Client',
       'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',

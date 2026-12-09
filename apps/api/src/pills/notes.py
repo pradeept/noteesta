@@ -4,6 +4,7 @@ import hashlib
 import html
 import json
 import re
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Annotated, Any
 from urllib.parse import quote, urlsplit
@@ -362,6 +363,7 @@ class NotesRepository:
         *,
         status: str = "ready",
         changes: dict | None = None,
+        generation_criteria: Callable[[], dict] | None = None,
     ) -> dict:
         try:
             await self.snapshots.insert_one(snapshot)
@@ -382,6 +384,7 @@ class NotesRepository:
                 "user_id": pill.user_id,
                 "notes_revision_id": expected,
                 "status": status,
+                **(generation_criteria() if generation_criteria else {}),
             },
             {
                 "$set": {

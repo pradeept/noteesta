@@ -48,7 +48,7 @@ test('personal-key settings work across reloads and mobile layouts', async ({ pa
     const request = route.request();
     const path = new URL(request.url()).pathname.replace('/api/v1', '');
     const headers = {
-      'Access-Control-Allow-Origin': 'http://127.0.0.1:3100',
+      'Access-Control-Allow-Origin': route.request().headers().origin ?? new URL(page.url()).origin,
       'Access-Control-Allow-Credentials': 'true',
       'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Noteesta-Client',
       'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
@@ -156,7 +156,8 @@ test('settings requires a signed-in session', async ({ page }) => {
       status: 401,
       json: { detail: 'Please sign in.' },
       headers: {
-        'Access-Control-Allow-Origin': 'http://127.0.0.1:3100',
+        'Access-Control-Allow-Origin':
+          route.request().headers().origin ?? new URL(page.url()).origin,
         'Access-Control-Allow-Credentials': 'true',
       },
     }),

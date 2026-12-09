@@ -260,9 +260,11 @@ async def test_worker_chat_and_3d_resolve_owner_keys_at_execution(
 
     from src.common.schemas.schemas import Source
     from src.llm import CHAT_SCHEMA, NOTES_SCHEMA, SECTION_SCHEMA, THREE_D_HANDOFF_SCHEMA
+    from src.pills import router as pill_routes
     from src.pills.schemas import StudyPill
     from src.repository import _serialize
     from src.services import chat, pipeline
+    from workers import tasks
 
     _, db, _, settings = account_api
     db.pill_three_d = FakeTable()
@@ -272,6 +274,8 @@ async def test_worker_chat_and_3d_resolve_owner_keys_at_execution(
         user_id="alice",
         title="Cells",
         subject="Biology",
+        status="queued",
+        generation_job_id="job",
         generation=chosen,
         selected_materials=["notes", "threeD"],
         sources=[
@@ -372,17 +376,28 @@ async def test_worker_chat_and_3d_resolve_owner_keys_at_execution(
     )
     monkeypatch.setattr(pipeline, "StudyPillRetriever", lambda database: retriever)
     monkeypatch.setattr(chat, "StudyPillRetriever", lambda database: retriever)
-    await pipeline.process_pill(pill.id)
+    monkeypatch.setattr(tasks, "get_database", lambda: db)
+    monkeypatch.setattr(tasks, "close_database", AsyncMock())
+    assert (
+        await tasks._process_pill_in_worker(pill.id, "job", 0, legacy=False, can_retry=True) is None
+    )
     stored = db.pills.documents[pill.id]
     expected = default_generation() if removed_before_execution else chosen
     assert stored["status"] == "ready"
     assert stored["generation"] == chosen.model_dump(by_alias=False)
     assert stored["effective_generation"] == expected.model_dump(by_alias=False)
-    scene = db.pill_three_d.documents[pill.id]
+    output_id = stored["published_generation_id"]
+    assert output_id != pill.id
+    assert stored["generation_lease_until"] is None
+    assert retriever.index.await_args.kwargs["pill_id"] == output_id
+    scene = db.pill_three_d.documents[output_id]
     assert scene["provider"] == expected.provider and scene["model"] == expected.model
-    result = await chat.answer_question(
-        db, pill_id=pill.id, user_id="alice", question="What is inside cells?", generation=chosen
+    code = await pill_routes.get_three_d_artifact(pill.id, "alice", db)
+    assert code.javascript == scene["javascript"]
+    result = await pill_routes.chat_with_pill(
+        pill.id, pill_routes.AskRequest(question="What is inside cells?"), "alice", db
     )
+    assert retriever.retrieve.await_args.kwargs["pill_id"] == output_id
     assert result.grounded and result.effective_generation == expected
     assert len(resolved) == 2  # One resolution per worker job and chat request.
     assert all(selection == expected for selection, _ in resolved)

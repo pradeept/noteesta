@@ -356,7 +356,9 @@ def test_website_only_creation_and_library_link_metadata(api):
         assert client.get(f'/api/v1/library/{source["id"]}/{suffix}').status_code == 409
     assert client.delete(f'/api/v1/library/{source["id"]}').status_code == 409
     storage.put_bytes.assert_not_awaited()
-    queue.assert_called_once_with(body["id"])
+    queue.assert_called_once_with(
+        body["id"], database.pills.documents[body["id"]]["generation_job_id"]
+    )
 
 
 @pytest.mark.parametrize(

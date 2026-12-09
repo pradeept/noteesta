@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import re
@@ -7,6 +8,7 @@ from typing import Any
 from uuid import uuid4
 
 from langchain_core.documents import Document
+from pymongo.errors import PyMongoError
 
 from src.common.schemas.schemas import (
     Citation,
@@ -22,6 +24,7 @@ from src.common.schemas.schemas import (
 )
 from src.database import get_database
 from src.generation import resolve_generation
+from src.pills.generation_run import GenerationLeaseLost, GenerationRun
 from src.pills.notes import NotesRepository, generated_content
 from src.repository import (
     PillRepository,
@@ -43,7 +46,7 @@ from src.storage import get_storage
 logger = logging.getLogger(__name__)
 
 
-async def process_pill(pill_id: str) -> None:
+async def process_pill(pill_id: str, run: GenerationRun | None = None) -> None:
     """Build a fully cited Study Pill through extraction, RAG indexing, and generation."""
 
     logger.info("Pill %s: worker started; opening database", pill_id)
@@ -51,22 +54,25 @@ async def process_pill(pill_id: str) -> None:
     pill = None
     base_duration = 0
     attempt_started = time.monotonic()
+
+    async def update(**changes):
+        if run:
+            return await run.update(**changes)
+        return await repository.update(pill_id, **changes)
+
     try:
         database = get_database()
         repository = PillRepository(database)
-        pill = await repository.get(pill_id)
+        pill = run.pill if run else await repository.get(pill_id)
         if pill is None:
             raise ValueError(f"Unknown Study Pill: {pill_id}")
         notes_repository = NotesRepository(database)
         previous_notes = await notes_repository.current(pill) if pill.artifact else None
         base_duration = pill.processing_duration_seconds or 0
-        await repository.update(
-            pill_id,
-            status="processing",
-            stage="Starting the study worker",
-            progress=4,
-            error=None,
-        )
+        if not run:
+            await update(
+                status="processing", stage="Starting the study worker", progress=4, error=None
+            )
 
         logger.info(
             "Pill %s: loaded %d source(s); initializing storage and language model",
@@ -76,7 +82,8 @@ async def process_pill(pill_id: str) -> None:
         storage = get_storage()
         effective, client = await resolve_generation(database, pill.user_id, pill.generation)
         pill.effective_generation = effective
-        await repository.update(pill_id, effective_generation=effective.model_dump(by_alias=False))
+        if not run:
+            await update(effective_generation=effective.model_dump(by_alias=False))
         orchestrator = StudyPillOrchestrator(client)
         retriever = StudyPillRetriever(database)
         analyses: list[dict[str, Any]] = []
@@ -88,8 +95,7 @@ async def process_pill(pill_id: str) -> None:
             source.status = "processing"
             source.error = None
             source_progress = 8 + int(30 * source_index / len(pill.sources))
-            await repository.update(
-                pill_id,
+            await update(
                 stage=f"Reading source {source_index + 1} of {len(pill.sources)}: {source.name}",
                 progress=source_progress,
                 sources=sources_for_storage(pill.sources),
@@ -115,7 +121,7 @@ async def process_pill(pill_id: str) -> None:
                 source.status = "failed"
                 source.error = str(error)
                 source.excerpt = None
-                await repository.update(pill_id, sources=sources_for_storage(pill.sources))
+                await update(sources=sources_for_storage(pill.sources))
                 continue
             if extracted.caption_track_kind is not None:
                 caption_track_kinds[source.id] = extracted.caption_track_kind
@@ -125,8 +131,14 @@ async def process_pill(pill_id: str) -> None:
                 len(extracted.segments),
                 source.name,
             )
-            canonical_key = f"users/{pill.user_id}/pills/{pill.id}/parsed/{source.id}.json"
-            await storage.put_bytes(canonical_key, canonical_bytes(extracted), "application/json")
+            parsed_dir = f"parsed/{run.attempt_id}" if run else "parsed"
+            canonical_key = source.snapshot_key or (
+                f"users/{pill.user_id}/pills/{pill.id}/{parsed_dir}/{source.id}.json"
+            )
+            if not source.snapshot_key:
+                await storage.put_bytes(
+                    canonical_key, canonical_bytes(extracted), "application/json"
+                )
             if source.kind == "website":
                 source.snapshot_key = canonical_key
                 source.name = extracted.canonical["title"]
@@ -134,7 +146,7 @@ async def process_pill(pill_id: str) -> None:
                 source.fetched_at = datetime.fromisoformat(extracted.canonical["fetched_at"])
                 source.detail = f"{source.url.split('/')[2]} · saved page"
                 # Persist the snapshot reference before any model call can fail.
-                await repository.update(pill_id, sources=sources_for_storage(pill.sources))
+                await update(sources=sources_for_storage(pill.sources))
             source_lookup[source.id] = source
 
             logger.info(
@@ -147,8 +159,7 @@ async def process_pill(pill_id: str) -> None:
                 chunk_progress = 8 + int(
                     30 * (source_index + chunk_index / len(chunks)) / len(pill.sources)
                 )
-                await repository.update(
-                    pill_id,
+                await update(
                     stage=(
                         f"Analyzing source {source_index + 1} of {len(pill.sources)}: "
                         f"section {chunk_index + 1} of {len(chunks)}"
@@ -203,8 +214,7 @@ async def process_pill(pill_id: str) -> None:
             source.status = "ready"
             source.excerpt = chunks[0].text[:240]
             progress = 8 + int(30 * (source_index + 1) / len(pill.sources))
-            await repository.update(
-                pill_id,
+            await update(
                 sources=sources_for_storage(pill.sources),
                 progress=progress,
             )
@@ -213,11 +223,12 @@ async def process_pill(pill_id: str) -> None:
             raise RuntimeError(
                 "None of the selected sources contained readable content. Check the page errors."
             )
-        await repository.update(pill_id, stage="Indexing source sections for search", progress=42)
+        await update(stage="Indexing source sections for search", progress=42)
         logger.info("Pill %s: indexing %d section(s) for retrieval", pill_id, len(chunk_documents))
-        await retriever.index(pill_id=pill.id, user_id=pill.user_id, documents=chunk_documents)
+        output_id = run.output_id if run else pill.id
+        await retriever.index(pill_id=output_id, user_id=pill.user_id, documents=chunk_documents)
 
-        await repository.update(pill_id, stage="Writing cited study notes", progress=50)
+        await update(stage="Writing cited study notes", progress=50)
         logger.info("Pill %s: synthesizing cited notes", pill_id)
         notes_raw = await orchestrator.synthesize_notes(
             detail_level=str(pill.settings.get("detail_level", "balanced")),
@@ -228,7 +239,7 @@ async def process_pill(pill_id: str) -> None:
         if not sections:
             raise RuntimeError("The model returned no note sections")
 
-        await repository.update(pill_id, stage="Building practice materials", progress=68)
+        await update(stage="Building practice materials", progress=68)
         grounded_notes = json.dumps(notes_raw, ensure_ascii=False)
         selected = {
             item.value if isinstance(item, MaterialKey) else str(item)
@@ -247,7 +258,7 @@ async def process_pill(pill_id: str) -> None:
             )
         visuals: list[VisualSpec] = []
         try:
-            await repository.update(pill_id, stage="Creating a visual summary", progress=86)
+            await update(stage="Creating a visual summary", progress=86)
             logger.info("Pill %s: generating visual summary", pill_id)
             visual_raw = await orchestrator.generate_visual(grounded_notes=grounded_notes)
             visual = VisualSpec(
@@ -261,23 +272,34 @@ async def process_pill(pill_id: str) -> None:
                 citations=_citations(visual_raw.get("evidence", []), source_lookup),
             )
             asset_key = f"users/{pill.user_id}/pills/{pill.id}/assets/{uuid4()}/{visual.id}.png"
-            await storage.put_bytes(asset_key, render_visual(visual), "image/png")
+            await storage.put_bytes(
+                asset_key, await asyncio.to_thread(render_visual, visual), "image/png"
+            )
             visual.asset_key = asset_key
             visual.asset_url = await storage.presigned_url(asset_key)
             visuals.append(visual)
+        except GenerationLeaseLost:
+            raise
         except Exception:
             logger.exception("Visual generation failed for pill %s; notes remain usable", pill_id)
 
         three_d: ThreeDMetadata | None = None
         if MaterialKey.three_d.value in selected:
-            await repository.update(pill_id, stage="Creating an interactive 3D model", progress=92)
-            await repository.delete_three_d(pill.id, pill.user_id)
+            await update(stage="Creating an interactive 3D model", progress=92)
+            if not run:
+                await repository.delete_three_d(pill.id, pill.user_id)
             try:
                 three_d, javascript, handoff = await prepare_three_d(
                     orchestrator, grounded_notes, source_lookup
                 )
                 if javascript and handoff:
-                    await repository.save_three_d(pill, javascript, handoff, effective.model)
+                    await repository.save_three_d(
+                        pill,
+                        javascript,
+                        handoff,
+                        effective.model,
+                        generation_id=run.output_id if run else None,
+                    )
             except Exception:
                 logger.exception(
                     "3D generation failed for pill %s; other materials remain usable", pill_id
@@ -288,7 +310,7 @@ async def process_pill(pill_id: str) -> None:
                         "The 3D model could not be generated. Regenerate this Pill to try again."
                     ),
                 )
-        else:
+        elif not run:
             await repository.delete_three_d(pill.id, pill.user_id)
 
         artifact = StudyArtifact(
@@ -311,8 +333,19 @@ async def process_pill(pill_id: str) -> None:
             snapshot,
             pill.notes_revision_id,
             status="processing",
+            generation_criteria=run.criteria if run else None,
             changes={
                 "artifact": artifact_for_storage(artifact),
+                "effective_generation": effective.model_dump(by_alias=False),
+                **(
+                    {
+                        "published_generation_id": output_id,
+                        "generation_attempt_id": None,
+                        "generation_lease_until": None,
+                    }
+                    if run
+                    else {}
+                ),
                 "status": "ready",
                 "stage": "Ready to study",
                 "progress": 100,
@@ -321,7 +354,18 @@ async def process_pill(pill_id: str) -> None:
                 + max(1, round(time.monotonic() - attempt_started)),
             },
         )
+        if run and pill.artifact:
+            previous_output_id = pill.published_generation_id or pill.id
+            try:
+                await database.chunks.delete_many(
+                    {"pill_id": previous_output_id, "user_id": pill.user_id}
+                )
+                await repository.delete_three_d(previous_output_id, pill.user_id)
+            except PyMongoError:
+                logger.warning("Could not remove superseded generation data for Pill %s", pill_id)
     except Exception as error:
+        if run:
+            raise
         logger.exception("Pill %s: generation failed: %s", pill_id, error)
         if repository is not None:
             try:

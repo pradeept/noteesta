@@ -1,4 +1,6 @@
+import asyncio
 import json
+import logging
 import re
 from datetime import UTC, datetime
 from io import BytesIO
@@ -6,6 +8,7 @@ from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
 
+from celery.exceptions import OperationalError
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import StreamingResponse
 from pymongo.asynchronous.database import AsyncDatabase
@@ -24,6 +27,12 @@ from src.database import database_dependency
 from src.dependencies.profile import current_user_id
 from src.generation import GenerationError, resolve_generation, valid_selection
 from src.models.schemas import GenerationSelection
+from src.pills.generation_run import (
+    WAITING_STAGE,
+    observed_generation,
+    queued_changes,
+    stopped_changes,
+)
 from src.pills.notes import NotesRepository
 from src.pills.schemas import StudyPill, StudyPillUpdate
 from src.repository import PillRepository
@@ -33,6 +42,8 @@ from src.services.web_sources import WebImportError, website_url
 from src.services.youtube import youtube_video_url
 from src.storage import get_storage
 from workers.tasks import process_pill_task
+
+logger = logging.getLogger(__name__)
 
 pills_router = APIRouter(prefix="/pills", tags=["study-pills"])
 
@@ -194,7 +205,8 @@ async def create_study_pill(
         processing_duration_seconds=0,
         status="queued",
         progress=2,
-        stage="Waiting for a worker",
+        stage=WAITING_STAGE,
+        generation_job_id=str(uuid4()),
         selected_materials=parsed_materials,
         generation=generation,
         sources=sources,
@@ -205,9 +217,9 @@ async def create_study_pill(
             "study_hours_per_day": hours,
         },
     )
-    await PillRepository(database).create(pill)
-    process_pill_task.delay(pill.id)
-    return pill
+    repository = PillRepository(database)
+    await repository.create(pill)
+    return await dispatch_generation(repository, pill)
 
 
 @pills_router.patch("/{pill_id}", response_model=StudyPill)
@@ -319,7 +331,7 @@ async def get_three_d_artifact(
         raise HTTPException(status_code=409, detail="This Study Pill is not ready.")
     if not pill.artifact or not pill.artifact.three_d or pill.artifact.three_d.status != "ready":
         raise HTTPException(status_code=404, detail="This Study Pill has no 3D model.")
-    code = await repository.get_three_d(pill_id, user_id)
+    code = await repository.get_three_d(pill.published_generation_id or pill_id, user_id)
     if code is None:
         raise HTTPException(status_code=404, detail="This Study Pill has no 3D model.")
     return ThreeDCode(javascript=code["javascript"], version=code["version"])
@@ -343,7 +355,23 @@ async def chat_with_pill(
         user_id=user_id,
         question=body.question,
         generation=pill.generation,
+        retrieval_id=pill.published_generation_id,
     )
+
+
+async def dispatch_generation(repository: PillRepository, pill: StudyPill) -> StudyPill:
+    try:
+        await asyncio.to_thread(process_pill_task.delay, pill.id, pill.generation_job_id)
+    except (OperationalError, ConnectionError, TimeoutError):
+        logger.exception("Pill %s: could not publish generation job", pill.id)
+        updated = await repository.transition(
+            observed_generation(pill),
+            **stopped_changes(pill, "Could not reach the generation queue. Retry generation."),
+        )
+        return updated or await repository.get(pill.id, pill.user_id) or pill
+    if get_settings().celery_task_always_eager:
+        return await repository.get(pill.id, pill.user_id) or pill
+    return pill
 
 
 @pills_router.post(
@@ -358,19 +386,33 @@ async def retry_study_pill(
     pill = await repository.get(pill_id, user_id)
     if pill is None:
         raise HTTPException(status_code=404, detail="Study Pill not found.")
-    if pill.status not in {"failed", "ready"}:
+    if pill.status not in {"failed", "ready"} and not pill.generation_interrupted:
         raise HTTPException(status_code=409, detail="This Study Pill is already being processed.")
     await require_available_generation(pill.generation, database, user_id)
-    updated = await repository.update(
-        pill_id,
-        status="queued",
-        progress=2,
-        stage="Waiting for a worker",
-        error=None,
-    )
-    process_pill_task.delay(pill_id)
+    updated = await repository.transition(observed_generation(pill), **queued_changes(str(uuid4())))
     if updated is None:
+        raise HTTPException(status_code=409, detail="Generation changed. Check the latest status.")
+    return await dispatch_generation(repository, updated)
+
+
+@pills_router.post("/{pill_id}/stop", response_model=StudyPill)
+async def stop_study_pill(
+    pill_id: str,
+    user_id: Annotated[str, Depends(current_user_id)],
+    database: Annotated[AsyncDatabase, Depends(database_dependency)],
+) -> StudyPill:
+    repository = PillRepository(database)
+    pill = await repository.get(pill_id, user_id)
+    if pill is None:
         raise HTTPException(status_code=404, detail="Study Pill not found.")
+    if not pill.generation_interrupted:
+        raise HTTPException(status_code=409, detail="This generation can no longer be stopped.")
+    updated = await repository.transition(
+        observed_generation(pill),
+        **stopped_changes(pill, "The worker lost its connection. You can retry generation."),
+    )
+    if updated is None:
+        raise HTTPException(status_code=409, detail="Generation changed. Check the latest status.")
     return updated
 
 

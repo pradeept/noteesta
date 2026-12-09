@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { AlertDialog, Dialog, DropdownMenu, RadioGroup } from 'radix-ui';
 import {
   ArrowBendUpRightIcon,
-  ArrowClockwiseIcon,
+  ClockIcon,
   CheckIcon,
   CaretDownIcon,
   DotsThreeIcon,
@@ -108,19 +108,19 @@ export function CollectionNavigation({
               <span className="library-item-title">
                 <PillIcon size={17} weight="duotone" />
                 <span className="pill-title-text">{pill.title}</span>
-                {pill.status === 'failed' ? (
+                {pill.status === 'failed' || pill.generationInterrupted ? (
                   <WarningCircleIcon
                     className="status-icon failed"
                     size={16}
                     role="img"
-                    aria-label="Failed"
+                    aria-label={pill.generationInterrupted ? 'Generation interrupted' : 'Failed'}
                   />
                 ) : pill.status === 'queued' ? (
-                  <ArrowClockwiseIcon
+                  <ClockIcon
                     className="status-icon queued"
                     size={16}
                     role="img"
-                    aria-label="Queued or retrying"
+                    aria-label="Waiting for a worker"
                   />
                 ) : pill.status === 'processing' ? (
                   <span className="status-dot processing" aria-label="Processing" />

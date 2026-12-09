@@ -8,7 +8,9 @@ test('local workspace opens without login, retains Settings, and redirects accou
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '');
     calls.push(path);
     expect(route.request().headers().authorization).toBeUndefined();
-    const headers = { 'Access-Control-Allow-Origin': 'http://127.0.0.1:3100' };
+    const headers = {
+      'Access-Control-Allow-Origin': route.request().headers().origin ?? new URL(page.url()).origin,
+    };
     const body =
       path === '/config'
         ? {

@@ -99,7 +99,7 @@ def test_create_pill_persists_sources_and_queues_processing(api, source_kind):
         source = document["sources"][-1]
         assert source["url"] == "https://www.youtube.com/watch?v=83iyz_5rN8c"
         assert source["original_available"] is False
-    queue.assert_called_once_with(body["id"])
+    queue.assert_called_once_with(body["id"], document["generation_job_id"])
 
 
 @pytest.mark.parametrize(
@@ -212,3 +212,156 @@ def test_healthz_route_matches_compose_healthcheck(api, monkeypatch):
     response = client.get("/api/v1/healthz")
     assert response.status_code == 200
     assert response.json()["status"] == "ready"
+
+
+def test_library_orders_legacy_strings_and_bson_dates_together(api):
+    client, database, _, _ = api
+    from datetime import UTC, datetime
+
+    older = database.pills.documents["pill-1"]
+    older["updated_at"] = datetime(2026, 12, 1, tzinfo=UTC)
+    database.pills.documents["legacy"] = {
+        **older,
+        "_id": "legacy",
+        "updated_at": "2026-12-02T00:00:00Z",
+    }
+    database.pills.documents["new"] = {
+        **older,
+        "_id": "new",
+        "updated_at": datetime(2026, 12, 3, tzinfo=UTC),
+    }
+
+    assert [pill["id"] for pill in client.get("/api/v1/pills").json()] == [
+        "new",
+        "legacy",
+        "pill-1",
+    ]
+
+
+def test_healthy_worker_rejects_recovery_and_legacy_processing_can_stop(api):
+    from datetime import UTC, datetime, timedelta
+
+    client, database, _, queue = api
+    document = database.pills.documents["pill-1"]
+    document.update(
+        status="processing",
+        generation_lease_until=datetime.now(UTC) + timedelta(minutes=1),
+    )
+    url = "/api/v1/pills/pill-1"
+    assert client.get(url).json()["generationInterrupted"] is False
+    assert client.post(f"{url}/stop").status_code == 409
+    assert client.post(f"{url}/retry").status_code == 409
+    queue.assert_not_called()
+
+    document.pop("generation_lease_until")
+    assert client.get(url).json()["generationInterrupted"] is True
+    response = client.post(f"{url}/stop")
+    assert response.status_code == 200
+    assert response.json()["status"] == "failed"
+    assert response.json()["generationInterrupted"] is False
+    assert response.json()["sources"][0]["id"] == "source-1"
+    retry = client.post(f"{url}/retry")
+    assert retry.status_code == 202
+    assert retry.json()["stage"] == "Waiting for a worker"
+    queue.assert_called_once_with("pill-1", document["generation_job_id"])
+
+
+def test_failed_dispatch_leaves_a_retryable_pill_with_its_sources(api):
+    from celery.exceptions import OperationalError
+
+    client, database, _, queue = api
+    queue.side_effect = OperationalError("broker offline")
+    response = client.post(
+        "/api/v1/pills",
+        data={
+            "title": "New pill",
+            "subject": "Biology",
+            "youtube_url": "https://youtu.be/83iyz_5rN8c",
+        },
+    )
+    assert response.status_code == 202
+    pill = response.json()
+    assert pill["status"] == "failed"
+    assert "generation queue" in pill["error"]
+    assert len(pill["sources"]) == 1
+
+    queue.side_effect = None
+    retry = client.post(f'/api/v1/pills/{pill["id"]}/retry')
+    assert retry.status_code == 202
+    assert retry.json()["status"] == "queued"
+    assert queue.call_args.args == (
+        pill["id"],
+        database.pills.documents[pill["id"]]["generation_job_id"],
+    )
+
+
+@pytest.mark.asyncio
+async def test_expired_run_cannot_publish_after_concurrent_restarts(api, monkeypatch):
+    import asyncio
+    from datetime import UTC, datetime, timedelta
+
+    from fastapi import HTTPException
+
+    from src.pills.generation_run import GenerationLeaseLost, GenerationRun, queued_changes
+    from src.pills.notes import NotesRepository
+    from src.repository import PillRepository
+
+    _, database, _, queue = api
+    database.pill_note_revisions = FakeTable()
+    database.pills.documents["pill-1"].update(queued_changes("old-job"))
+    repository = PillRepository(database)
+    run = await GenerationRun.claim(repository, "pill-1", "old-job", 0, legacy=False)
+    assert run is not None
+    assert await GenerationRun.claim(repository, "pill-1", "old-job", 0, legacy=False) is None
+
+    responses_waiting = 0
+    both_read = asyncio.Event()
+
+    async def check(*_args):
+        nonlocal responses_waiting
+        responses_waiting += 1
+        if responses_waiting == 2:
+            both_read.set()
+        await both_read.wait()
+
+    database.pills.documents["pill-1"]["generation_lease_until"] = datetime.now(UTC) - timedelta(
+        seconds=1
+    )
+    monkeypatch.setattr(pill_routes, "require_available_generation", check)
+    attempts = await asyncio.wait_for(
+        asyncio.gather(
+            pill_routes.retry_study_pill("pill-1", "student-1", database),
+            pill_routes.retry_study_pill("pill-1", "student-1", database),
+            return_exceptions=True,
+        ),
+        timeout=2,
+    )
+    assert sorted(getattr(result, "status_code", 202) for result in attempts) == [202, 409]
+    new_job = queue.call_args.args[1]
+    queue.assert_called_once()
+    assert new_job != "old-job"
+    new_run = await GenerationRun.claim(repository, "pill-1", new_job, 0, legacy=False)
+    assert new_run is not None and new_run.output_id != run.output_id
+    with pytest.raises(GenerationLeaseLost):
+        await run.update(progress=99)
+    notes = NotesRepository(database)
+    with pytest.raises(HTTPException) as conflict:
+        await notes.commit(
+            run.pill,
+            {"_id": "old-snapshot", "user_id": "student-1"},
+            None,
+            status="processing",
+            generation_criteria=run.criteria,
+            changes={"status": "ready", "published_generation_id": run.output_id},
+        )
+    assert conflict.value.status_code == 409
+    assert not database.pill_note_revisions.documents
+    await notes.commit(
+        new_run.pill,
+        {"_id": "new-snapshot", "user_id": "student-1"},
+        None,
+        status="processing",
+        generation_criteria=new_run.criteria,
+        changes={"status": "ready", "published_generation_id": new_run.output_id},
+    )
+    assert database.pills.documents["pill-1"]["published_generation_id"] == new_run.output_id

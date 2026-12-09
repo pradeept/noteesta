@@ -229,6 +229,10 @@ export async function askPill(id: string, question: string): Promise<ChatAnswer>
   });
 }
 
+export async function stopPill(id: string): Promise<StudyPill> {
+  return request<StudyPill>(`/pills/${id}/stop`, { method: 'POST' });
+}
+
 export async function retryPill(id: string): Promise<StudyPill> {
   return request<StudyPill>(`/pills/${id}/retry`, { method: 'POST' });
 }

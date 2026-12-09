@@ -15,30 +15,25 @@ export const keys = {
   library: (userId?: string) => ['user', userId, 'library'] as const,
 };
 const active = (pill: StudyPill) => ['queued', 'processing'].includes(pill.status);
+const recentFirst = (a: StudyPill, b: StudyPill) =>
+  Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || b.id.localeCompare(a.id);
 
 export function usePills() {
   const { user } = useSession();
   return useQuery({
     queryKey: keys.pills(user?.id),
     enabled: Boolean(user),
-    queryFn: ({ signal }) => api.listPills(signal),
+    queryFn: async ({ signal }) => (await api.listPills(signal)).sort(recentFirst),
     refetchInterval: (query) => (query.state.data?.some(active) ? 5000 : false),
   });
 }
 
 export function usePill(id: string, enabled = true) {
   const { user } = useSession();
-  const client = useQueryClient();
   return useQuery({
     queryKey: keys.pill(user?.id, id),
     enabled: Boolean(user) && enabled,
-    queryFn: async ({ signal }) => {
-      const pill = await api.getPill(id, signal);
-      client.setQueryData<StudyPill[]>(keys.pills(user?.id), (items) =>
-        items?.map((item) => (item.id === pill.id ? pill : item)),
-      );
-      return pill;
-    },
+    queryFn: ({ signal }) => api.getPill(id, signal),
     refetchInterval: (query) => (query.state.data && active(query.state.data) ? 2000 : false),
   });
 }
@@ -111,10 +106,9 @@ export function useWorkspaceMutations() {
   };
   const savePill = (pill: StudyPill) => {
     client.setQueryData(keys.pill(user?.id, pill.id), pill);
-    client.setQueryData<StudyPill[]>(keys.pills(user?.id), (items) => [
-      pill,
-      ...(items ?? []).filter((item) => item.id !== pill.id),
-    ]);
+    client.setQueryData<StudyPill[]>(keys.pills(user?.id), (items) =>
+      [pill, ...(items ?? []).filter((item) => item.id !== pill.id)].sort(recentFirst),
+    );
   };
   const guarded = async <T>(callback: () => Promise<T>) => {
     const started = sessionEpoch();
@@ -137,12 +131,19 @@ export function useWorkspaceMutations() {
       void invalidate('pills', 'collections');
     },
   });
+  const refreshGeneration = (pill: StudyPill) => {
+    savePill(pill);
+    void invalidate('pills', 'pill', 'three-d', 'notes', 'note-history');
+  };
   const retry = useMutation({
     mutationFn: (id: string) => guarded(() => api.retryPill(id)),
-    onSuccess: (pill) => {
-      savePill(pill);
-      void invalidate('pills', 'three-d', 'notes', 'note-history');
-    },
+    onSuccess: refreshGeneration,
+    onError: () => invalidate('pills', 'pill'),
+  });
+  const stop = useMutation({
+    mutationFn: (id: string) => guarded(() => api.stopPill(id)),
+    onSuccess: refreshGeneration,
+    onError: () => invalidate('pills', 'pill'),
   });
   const move = useMutation({
     mutationFn: ({ ids, collectionId }: { ids: string[]; collectionId: string | null }) =>
@@ -179,6 +180,7 @@ export function useWorkspaceMutations() {
     create,
     update,
     retry,
+    stop,
     move,
     removeCollection,
     saveCollection,

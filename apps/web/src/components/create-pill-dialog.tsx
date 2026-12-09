@@ -138,9 +138,13 @@ export function CreatePillDialog({
       ref={dialogRef}
       className="dialog border-0 [box-shadow:var(--shadow)] rounded-2xl create-dialog w-[min(720px,_calc(100%_-_32px))] overflow-hidden max-h-[calc(100dvh_-_48px)] [&_form]:flex [&_form]:flex-col [&_form]:max-h-[calc(100dvh_-_48px)] [&_.dialog-header]:[padding:26px_30px_22px] [&_.dialog-header]:flex-none [&_.dialog-kicker]:flex [&_.dialog-kicker]:items-center [&_.dialog-kicker]:gap-[7px] [&_.dialog-kicker]:text-xs [&_.dialog-kicker]:font-semibold [&_.dialog-kicker]:mb-[10px] [&_.dialog-header_h2]:text-[26px] [&_.dialog-header_h2]:font-semibold [&_.create-description]:mt-[9px] [&_.create-description]:text-[13px] [&_.create-description]:text-muted [&_.create-description]:leading-[1.6] [&_.dialog-footer]:flex-none [&_.dialog-footer]:bg-surface [&_.dialog-footer]:[padding:18px_30px] [&_.dialog-footer_>_p]:max-w-[29ch] [&_.dialog-footer_>_p]:leading-[1.6] [&_.dialog-footer_>_p]:text-xs max-[761px]:max-h-[calc(100dvh_-_24px)] max-[761px]:[&_form]:max-h-[calc(100dvh_-_24px)] max-[761px]:w-[calc(100%_-_24px)] max-[761px]:[&_.dialog-header]:p-5.5 max-[761px]:[&_.dialog-header_h2]:text-[23px] max-[761px]:[&_.dialog-footer]:[padding:16px_22px] max-[761px]:[&_.dialog-footer]:gap-3"
       aria-labelledby="create-pill-title"
-      onCancel={onClose}
-      onClose={() => {
-        if (open) onClose();
+      onCancel={(event) => {
+        if (event.target !== event.currentTarget) return;
+        event.preventDefault();
+        onClose();
+      }}
+      onClose={(event) => {
+        if (open && event.target === event.currentTarget) onClose();
       }}
     >
       <motion.form

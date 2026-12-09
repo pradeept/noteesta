@@ -17,12 +17,13 @@ async def answer_question(
     user_id: str,
     question: str,
     generation: GenerationSelection,
+    retrieval_id: str | None = None,
 ) -> ChatAnswer:
     """Answer a question only from the nearest chunks in the requested Study Pill."""
 
     effective, client = await resolve_generation(database, user_id, generation)
     ranked = await StudyPillRetriever(database).retrieve(
-        pill_id=pill_id, user_id=user_id, question=question
+        pill_id=retrieval_id or pill_id, user_id=user_id, question=question
     )
     context = [
         {
