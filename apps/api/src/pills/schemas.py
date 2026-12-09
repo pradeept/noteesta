@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import File, Form, UploadFile
-from pydantic import Field
+from pydantic import Field, computed_field
 
 from src.common.schemas.schemas import ApiModel, MaterialKey, Source, StudyArtifact
 from src.models.schemas import GenerationSelection, default_generation
@@ -30,9 +30,19 @@ class StudyPill(ApiModel):
     artifact: StudyArtifact | None = None
     notes_revision_id: str | None = None
     updated_at: datetime = Field(default_factory=utc_now)
+    generation_job_id: str | None = Field(default=None, exclude=True)
+    generation_lease_until: datetime | None = Field(default=None, exclude=True)
+    published_generation_id: str | None = Field(default=None, exclude=True)
     processing_duration_seconds: int | None = None
     error: str | None = None
     settings: dict[str, Any] = Field(default_factory=dict, exclude=True)
+
+    @computed_field
+    @property
+    def generation_interrupted(self) -> bool:
+        return self.status == "processing" and (
+            self.generation_lease_until is None or self.generation_lease_until <= utc_now()
+        )
 
 
 class StudyPillCreate(ApiModel):

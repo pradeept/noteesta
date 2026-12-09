@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from fakes import FakeTable
 
 from src import generation
 from src.common.schemas.schemas import AskRequest, ChatAnswer
@@ -195,14 +196,7 @@ async def test_chat_and_retry_keep_the_pill_generation(
         )
     )
 
-    class FakePills:
-        async def find_one(self, query):
-            return document if query.get("_id") == document["_id"] else None
-
-        async def update_one(self, _query, change):
-            document.update(change["$set"])
-
-    database = SimpleNamespace(pills=FakePills())
+    database = SimpleNamespace(pills=FakeTable([document]))
     checked = []
     answered = []
     queued = []
@@ -218,7 +212,9 @@ async def test_chat_and_retry_keep_the_pill_generation(
     monkeypatch.setattr(pill_routes, "require_available_generation", check)
     monkeypatch.setattr(pill_routes, "answer_question", answer)
     monkeypatch.setattr(
-        pill_routes.process_pill_task, "delay", lambda pill_id: queued.append(pill_id)
+        pill_routes.process_pill_task,
+        "delay",
+        lambda pill_id, job_id: queued.append((pill_id, job_id)),
     )
     await pill_routes.chat_with_pill(
         "pill-1", AskRequest(question="What are cells?"), "student", database
@@ -227,7 +223,7 @@ async def test_chat_and_retry_keep_the_pill_generation(
     assert checked == [chosen]
     assert answered == [chosen]
     assert retried.generation == chosen
-    assert queued == ["pill-1"]
+    assert queued == [("pill-1", retried.generation_job_id)]
 
 
 @pytest.mark.parametrize(

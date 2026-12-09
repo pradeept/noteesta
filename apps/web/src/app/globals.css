@@ -645,6 +645,8 @@ html[data-theme='dark'] .notes-prose span:is([style*='#b91c1c'], [style*='rgb(18
 .account-menu {
   min-width: 220px;
   max-width: min(360px, 90vw);
+  display: grid;
+  gap: 2px;
   padding: 8px;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -652,11 +654,12 @@ html[data-theme='dark'] .notes-prose span:is([style*='#b91c1c'], [style*='rgb(18
   color: var(--ink);
   z-index: var(--z-modal);
 }
-.account-menu > * {
-  padding: 10px;
-  overflow-wrap: anywhere;
-}
 .account-menu [role='menuitem'] {
+  display: block;
+  padding: 10px;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
   cursor: pointer;
   border-radius: 6px;
 }
@@ -2224,6 +2227,10 @@ html[data-theme='dark'] .notes-prose span:is([style*='#b91c1c'], [style*='rgb(18
     opacity: 1;
   }
 
+  .create-dialog .field :is(input, select, textarea) {
+    font-weight: 400;
+  }
+
   input:hover,
   select:hover,
   textarea:hover {
@@ -3463,6 +3470,9 @@ html[data-theme='dark'] .notes-prose span:is([style*='#b91c1c'], [style*='rgb(18
   }
   .reader-background-choice [data-radix-radio-group-indicator] {
     color: var(--accent);
+  }
+  .reader-background-choice:is(.background-paper, .background-mist) {
+    color: oklch(0.255 0.025 148);
   }
   .reader-background-choice.background-paper {
     background: oklch(0.985 0.012 88);

@@ -28,8 +28,13 @@ class FakeTable:
     def find(self, query, projection=None):
         documents = [doc for doc in self.documents.values() if self.matches(doc, query)]
         if projection:
+            includes_fields = any(key != "_id" and enabled for key, enabled in projection.items())
             documents = [
-                {key: value for key, value in doc.items() if projection.get(key) != 0}
+                {
+                    key: value
+                    for key, value in doc.items()
+                    if projection.get(key, not includes_fields or key == "_id")
+                }
                 for doc in documents
             ]
 
@@ -43,8 +48,8 @@ class FakeTable:
 
         return Cursor()
 
-    async def find_one(self, query):
-        async for document in self.find(query):
+    async def find_one(self, query, projection=None):
+        async for document in self.find(query, projection):
             return document
         return None
 

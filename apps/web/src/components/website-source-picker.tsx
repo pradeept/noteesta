@@ -134,12 +134,12 @@ export function WebsiteSourcePicker({
             setError('');
           }}
           aria-describedby="website-links-help"
-          placeholder={'https://example.com/lesson\nOne URL per line'}
+          placeholder="https://example.com/lesson"
         />
       </label>
       <p id="website-links-help" className="mt-2 text-xs text-muted leading-relaxed">
-        Public articles and documentation. Review each link to choose pages from the same website.
-        Up to {maxPages} pages per Pill.
+        Enter one public URL per line. Review each link to choose pages from the same website. Up to{' '}
+        {maxPages} pages per Pill.
       </p>
       {!seeds.length ? (
         <button

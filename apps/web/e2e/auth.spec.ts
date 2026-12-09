@@ -17,7 +17,7 @@ async function mockApi(page: Page, requireGoogleEmail = false) {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace('/api/v1', '');
     const headers: Record<string, string> = {
-      'Access-Control-Allow-Origin': 'http://127.0.0.1:3100',
+      'Access-Control-Allow-Origin': route.request().headers().origin ?? new URL(page.url()).origin,
       'Access-Control-Allow-Credentials': 'true',
       'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Noteesta-Client',
       'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
@@ -71,7 +71,7 @@ async function mockApi(page: Page, requireGoogleEmail = false) {
           'noteesta_google_link=mock-binding; HttpOnly; Path=/api/v1/auth/verify-google-email; SameSite=Lax';
         return route.fulfill({
           status: 302,
-          headers: { ...headers, Location: 'http://127.0.0.1:3100/verify-google-email' },
+          headers: { ...headers, Location: new URL('/verify-google-email', page.url()).href },
         });
       }
       headers['Set-Cookie'] =
@@ -80,7 +80,7 @@ async function mockApi(page: Page, requireGoogleEmail = false) {
         status: 302,
         headers: {
           ...headers,
-          Location: 'http://127.0.0.1:3100/auth/callback?returnTo=%2Fworkspace',
+          Location: new URL('/auth/callback?returnTo=%2Fworkspace', page.url()).href,
         },
       });
     }
@@ -222,6 +222,28 @@ test('third-party Google email waits for confirmation before continuing sign-in'
   await expect(page).toHaveURL(/\/$/u);
 });
 
+test('account menu uses full-width, evenly spaced rows', async ({ page }) => {
+  await mockApi(page);
+  await login(page);
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  const menu = page.getByRole('menu');
+  await expect(menu).not.toContainText('student-1@example.com');
+  const rows = menu.getByRole('menuitem');
+  await expect(rows).toHaveCount(3);
+  const boxes = await rows.evaluateAll((items) =>
+    items.map((item) => {
+      const { width, height, top, bottom } = item.getBoundingClientRect();
+      return { width, height, top, bottom };
+    }),
+  );
+  const [settings, signOut, signOutEverywhere] = boxes;
+  expect(settings.width).toBe(signOut.width);
+  expect(settings.height).toBe(signOutEverywhere.height);
+  expect(signOut.top - settings.bottom).toBe(signOutEverywhere.top - signOut.bottom);
+  await rows.first().click({ position: { x: settings.width - 5, y: settings.height / 2 } });
+  await expect(page).toHaveURL(/\/settings$/);
+});
+
 test('clears account data when signing in as another user', async ({ page }) => {
   await mockApi(page);
   await login(page);
@@ -280,9 +302,7 @@ test('Google sign-in returns through the application callback without URL tokens
   });
 });
 
-test('private workspace redirects anonymous visitors', async ({
-  page,
-}, testInfo) => {
+test('private workspace redirects anonymous visitors', async ({ page }, testInfo) => {
   await mockApi(page);
   await page.goto('/workspace');
   await expect(page).toHaveURL(/\/login\?returnTo=%2F$/u);

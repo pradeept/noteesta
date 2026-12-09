@@ -131,7 +131,12 @@ async def extract_source(source: Source, storage: ObjectStorage) -> ExtractedSou
         with tempfile.TemporaryDirectory(prefix="noteesta-media-") as directory:
             path = Path(directory) / f"source{suffix}"
             await storage.download_file(source.object_key, path)
-            return _transcribe_media(path)
+            transcription = asyncio.create_task(asyncio.to_thread(_transcribe_media, path))
+            try:
+                return await asyncio.shield(transcription)
+            except asyncio.CancelledError:
+                await transcription
+                raise
 
     content = await storage.get_bytes(source.object_key)
     if suffix in {".txt", ".md", ".csv"}:
@@ -140,7 +145,7 @@ async def extract_source(source: Source, storage: ObjectStorage) -> ExtractedSou
             canonical={"type": "plain-text", "text": text},
             segments=[ExtractedSegment(locator="document", text=text)],
         )
-    return _parse_with_docling(content, suffix or ".bin")
+    return await asyncio.to_thread(_parse_with_docling, content, suffix or ".bin")
 
 
 def chunk_segments(segments: list[ExtractedSegment]) -> list[ExtractedSegment]:
