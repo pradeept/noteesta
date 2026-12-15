@@ -6,7 +6,7 @@
   <p>
     <a href="https://noteesta.com">Website</a> ·
     <a href="#docker">Docker Compose</a> ·
-    <a href="#local-setup">Local development</a> ·
+    <a href="CONTRIBUTING.md#local-setup-development">Local development</a> ·
     <a href="#documentation">Documentation</a> ·
     <a href="apps/site/content/changelog.md">Changelog</a> ·
     <a href="https://github.com/pradeept/noteesta/issues">Issues</a>
@@ -39,7 +39,7 @@ You can self-host the workspace for your own use (without auth) or for your stud
 
 ## Getting started
 
-Choose [Docker Compose](#docker) to run the application in containers, or [local development](#local-setup) to work on the frontend and backend or workers.
+Choose [Docker Compose](#docker) to run the application in containers, or [local development](CONTRIBUTING.md#local-setup-development) to work on the frontend and backend or workers.
 
 ## Self-hosting prerequisites
 

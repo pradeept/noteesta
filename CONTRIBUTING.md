@@ -136,7 +136,7 @@ compose.yaml     Local self-hosting services
 Bug reports, documentation fixes, and focused pull requests are welcome.
 
 1. [Open an issue](https://github.com/pradeept/noteesta/issues) with reproduction steps, expected behavior, and relevant logs with credentials removed. For a larger change, discuss the approach first.
-2. Fork the repository, create a branch, and follow [local setup](#local-setup).
+2. Fork the repository, create a branch, and follow [local setup](#local-setup-development).
 3. Run the relevant [checks](#verification), update documentation for behavior changes, and open a pull request describing the change and how you verified it.
 
 ### Verification
