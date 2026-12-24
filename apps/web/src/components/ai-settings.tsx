@@ -12,6 +12,7 @@ import {
 } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import { Brand } from '@/components/brand';
+import { ThemePicker } from '@/components/appearance-controls';
 import { UserMenu } from '@/components/user-menu';
 import { useSession } from '@/components/app-providers';
 import { keys, useAISettings } from '@/lib/queries';
@@ -61,14 +62,19 @@ function AccountSettings({ userId }: { userId: string }) {
       </a>
       <header className="settings-header">
         <Brand href="/" />
-        <UserMenu />
+        <div className="home-header-actions">
+          <UserMenu />
+          <ThemePicker />
+        </div>
       </header>
       <main id="settings-content" className="settings-content">
         <Link href="/" className="settings-back">
           <ArrowLeftIcon size={16} /> Back to your workspace
         </Link>
         <h1>Settings</h1>
-        <p className="settings-intro">Choose the models behind your study space.</p>
+        <p className="settings-intro">
+          Choose a generation model and manage your personal API keys.
+        </p>
         {query.isPending ? (
           <div className="document-skeleton" role="status" aria-label="Loading settings">
             <i />
@@ -121,7 +127,7 @@ function AccountSettings({ userId }: { userId: string }) {
                   ))}
                 </select>
               </label>
-              <p id="default-model-help" className="settings-help">
+              <p id="default-model-help" className="settings-help" role="status">
                 {savingDefault
                   ? 'Saving your default…'
                   : 'Generation, chat, and interactive 3D use the selected model. Without a personal key, requests use the configured Ollama model.'}
@@ -236,7 +242,10 @@ function ProviderRow({
       <div className="settings-provider-heading">
         <div>
           <h3 id={`${id}-title`}>{status.label}</h3>
-          <p className="settings-provider-status">
+          <p className="settings-provider-status" data-configured={status.configured}>
+            {status.configured ? (
+              <CheckCircleIcon size={17} weight="fill" aria-hidden="true" />
+            ) : null}
             {status.configured ? `Key saved · ••••${status.suffix ?? ''}` : 'No personal key'}
           </p>
         </div>
@@ -244,6 +253,7 @@ function ProviderRow({
           <button
             className="quiet-button"
             type="button"
+            aria-expanded={editing}
             disabled={!enabled || Boolean(busy)}
             onClick={() => {
               setEditing(!editing);
@@ -258,6 +268,7 @@ function ProviderRow({
             <button
               className="quiet-button"
               type="button"
+              aria-expanded={confirmRemove}
               disabled={Boolean(busy)}
               onClick={() => setConfirmRemove(!confirmRemove)}
             >

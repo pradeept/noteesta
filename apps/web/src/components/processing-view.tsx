@@ -1,4 +1,4 @@
-import { SparkleIcon } from '@phosphor-icons/react';
+import { BookOpenTextIcon, WarningCircleIcon } from '@phosphor-icons/react';
 import { SourceIcon } from '@/components/source-icon';
 import { WikipediaFactCard } from '@/components/wikipedia-fact-card';
 import type { StudyPill } from '@/lib/types';
@@ -15,9 +15,13 @@ export function ProcessingView({
   recoveryPending?: boolean;
 }) {
   return (
-    <section className="processing-view" aria-live="polite">
-      <SparkleIcon size={30} weight="duotone" />
-      <p>
+    <section className="processing-view" data-interrupted={pill.generationInterrupted}>
+      {pill.generationInterrupted ? (
+        <WarningCircleIcon size={36} weight="duotone" />
+      ) : (
+        <BookOpenTextIcon key={pill.stage} size={36} weight="duotone" />
+      )}
+      <p role="status">
         {pill.generationInterrupted
           ? 'Generation interrupted'
           : (pill.stage ?? 'Preparing your sources')}
@@ -32,8 +36,13 @@ export function ProcessingView({
           </li>
         ))}
       </ul>
-      <div className="progress-line" aria-label={`${pill.progress}% complete`}>
-        <span style={{ width: `${pill.progress}%` }} />
+      <div
+        className="progress-line"
+        role="progressbar"
+        aria-label="Study Pill generation"
+        aria-valuenow={pill.progress}
+      >
+        <span style={{ transform: `scaleX(${pill.progress / 100})` }} />
       </div>
       {pill.generationInterrupted ? (
         <>
@@ -64,12 +73,6 @@ export function ProcessingView({
       )}
       <div className="processing-fact">
         <WikipediaFactCard />
-      </div>
-      <div className="document-skeleton" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-        <i />
       </div>
     </section>
   );

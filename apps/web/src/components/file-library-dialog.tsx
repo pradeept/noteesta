@@ -1,13 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useLibrary, useWorkspaceMutations } from '@/lib/queries';
 import { AlertDialog, Dialog } from 'radix-ui';
 import {
   ArrowSquareOutIcon,
   DownloadSimpleIcon,
-  FileIcon,
+  MagnifyingGlassIcon,
   LinkIcon,
   TrashIcon,
   XIcon,
@@ -19,10 +19,22 @@ export function FileLibraryDialog({ open, onClose }: { open: boolean; onClose: (
   const query = useLibrary(open);
   const mutations = useWorkspaceMutations();
   const entries = query.data ?? [];
+  const [search, setSearch] = useState('');
+  const term = search.trim().toLowerCase();
+  const results = term
+    ? entries.filter(
+        (entry) =>
+          entry.name.toLowerCase().includes(term) ||
+          entry.pills.some((pill) => pill.title.toLowerCase().includes(term)),
+      )
+    : entries;
   const loading = open && query.isPending;
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState<LibraryEntry | null>(null);
   const [busy, setBusy] = useState(false);
+  const opener = useRef<HTMLElement | null>(null);
+  const deleteButton = useRef<HTMLButtonElement | null>(null);
+  const closeButton = useRef<HTMLButtonElement | null>(null);
 
   async function confirmDelete() {
     if (!deleting) return;
@@ -44,23 +56,47 @@ export function FileLibraryDialog({ open, onClose }: { open: boolean; onClose: (
       <Dialog.Root open={open} onOpenChange={(value) => !value && onClose()}>
         <Dialog.Portal>
           <Dialog.Overlay className="dialog-overlay" />
-          <Dialog.Content className="radix-dialog-content file-library-dialog">
+          <Dialog.Content
+            className="radix-dialog-content file-library-dialog"
+            onOpenAutoFocus={() => {
+              opener.current =
+                document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              opener.current?.focus();
+            }}
+          >
             <div className="file-library-heading">
               <div>
-                <p className="dialog-kicker">
-                  <FileIcon size={17} /> Your files
-                </p>
                 <Dialog.Title className="radix-dialog-title">Source library</Dialog.Title>
                 <Dialog.Description className="radix-dialog-description">
                   Find the originals and links attached to your Study Pills.
                 </Dialog.Description>
               </div>
               <Dialog.Close asChild>
-                <button type="button" className="icon-button" aria-label="Close source library">
+                <button
+                  ref={closeButton}
+                  type="button"
+                  className="icon-button"
+                  aria-label="Close source library"
+                >
                   <XIcon />
                 </button>
               </Dialog.Close>
             </div>
+            {entries.length ? (
+              <div className="library-search">
+                <MagnifyingGlassIcon aria-hidden="true" />
+                <input
+                  type="search"
+                  placeholder="Source name or Study Pill"
+                  aria-label="Search sources"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              </div>
+            ) : null}
             <div className="file-library-list" aria-busy={loading}>
               {loading ? <p className="library-empty">Loading your sources…</p> : null}
               {!loading && !error && !query.error && entries.length === 0 ? (
@@ -69,7 +105,12 @@ export function FileLibraryDialog({ open, onClose }: { open: boolean; onClose: (
                   Study Pill.
                 </p>
               ) : null}
-              {entries.map((entry) => (
+              {term && entries.length && !results.length ? (
+                <p role="status" className="library-empty">
+                  No matching sources.
+                </p>
+              ) : null}
+              {results.map((entry) => (
                 <article className="file-library-entry" key={entry.sourceId}>
                   <span className="file-library-icon">
                     <SourceIcon kind={entry.kind} size={18} />
@@ -138,7 +179,11 @@ export function FileLibraryDialog({ open, onClose }: { open: boolean; onClose: (
                         type="button"
                         className="icon-button danger-icon"
                         aria-label={`Delete ${entry.name}`}
-                        onClick={() => setDeleting(entry)}
+                        onClick={(event) => {
+                          deleteButton.current = event.currentTarget;
+                          setError('');
+                          setDeleting(entry);
+                        }}
                       >
                         <TrashIcon size={17} />
                       </button>
@@ -147,9 +192,9 @@ export function FileLibraryDialog({ open, onClose }: { open: boolean; onClose: (
                 </article>
               ))}
             </div>
-            {error || query.error ? (
+            {query.error ? (
               <p className="form-error" role="alert">
-                {error || query.error?.message}
+                {query.error.message}
               </p>
             ) : null}
           </Dialog.Content>
@@ -161,7 +206,14 @@ export function FileLibraryDialog({ open, onClose }: { open: boolean; onClose: (
       >
         <AlertDialog.Portal>
           <AlertDialog.Overlay className="dialog-overlay" />
-          <AlertDialog.Content className="radix-dialog-content file-delete-confirm">
+          <AlertDialog.Content
+            className="radix-dialog-content file-delete-confirm"
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              if (deleteButton.current?.isConnected) deleteButton.current.focus();
+              else closeButton.current?.focus();
+            }}
+          >
             <AlertDialog.Title className="radix-dialog-title">
               Delete the original file?
             </AlertDialog.Title>

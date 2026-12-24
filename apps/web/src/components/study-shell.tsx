@@ -674,6 +674,7 @@ function FailedView({
   return (
     <section className="failed-view">
       <h1>Generation stopped</h1>
+      <strong>{pill.title}</strong>
       <p>{pill.error ?? 'A source could not be processed. Your uploads are still available.'}</p>
       {pill.sources
         .filter((source) => source.kind === 'website' && source.error)
@@ -682,12 +683,7 @@ function FailedView({
             {source.name}: {source.error}
           </p>
         ))}
-      <button
-        type="button"
-        className="primary-button min-h-[42px] rounded-[10px] whitespace-nowrap font-semibold shadow-none"
-        onClick={onRetry}
-        disabled={pending}
-      >
+      <button type="button" className="primary-button" onClick={onRetry} disabled={pending}>
         {pending ? 'Retrying…' : 'Retry generation'}
       </button>
     </section>

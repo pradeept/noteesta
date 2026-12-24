@@ -260,12 +260,15 @@ test('recovers a generation after its worker stops responding', async ({ page })
   const stop = page.getByRole('button', { name: 'Stop generation', exact: true });
   const restart = page.getByRole('button', { name: 'Restart generation', exact: true });
   await expect(page.getByText('Writing cited study notes')).toBeVisible();
+  const progress = page.getByRole('progressbar', { name: 'Study Pill generation' });
+  await expect(progress).toHaveAttribute('aria-valuenow', '50');
   await expect(stop).toHaveCount(0);
   await expect(restart).toHaveCount(0);
   pill = { ...pill, generationInterrupted: true };
   await expect(stop).toBeVisible();
   await restart.click();
   await expect(page.getByText('Waiting for a worker', { exact: true })).toBeVisible();
+  await expect(progress).toHaveAttribute('aria-valuenow', '2');
   await expect(stop).toHaveCount(0);
   pill = { ...pill, status: 'processing', generationInterrupted: true };
   await expect(stop).toBeVisible();
@@ -281,12 +284,12 @@ test('dashboard and reader share the palette without resetting reading preferenc
 }) => {
   await noteWorkspace(page);
   const root = page.locator('html');
-  await expect(root).toHaveAttribute('data-palette', 'mocha');
+  await expect(root).toHaveAttribute('data-palette', 'grove');
   const theme = page.getByRole('button', { name: 'Choose dashboard color theme' });
   const option = (name: string) => page.getByRole('menuitemradio', { name });
   await page.goto('/');
   await theme.click();
-  await expect(option('Mocha')).toBeChecked();
+  await expect(option('Grove')).toBeChecked();
   await option('Ocean').click();
   await page.goto('/pills/pill-1');
   await expect(root).toHaveAttribute('data-palette', 'ocean');
@@ -302,6 +305,8 @@ test('dashboard and reader share the palette without resetting reading preferenc
   await theme.click();
   await expect(option('Grove')).toBeChecked();
   await option('Mocha').click();
+  await page.reload();
+  await expect(root).toHaveAttribute('data-palette', 'mocha');
   await expect(root).toHaveAttribute('data-theme', 'dark');
   await expect(root).toHaveAttribute('data-reader-background', 'paper');
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(33, 28, 25)');
