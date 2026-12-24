@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { MinusIcon, PlusIcon, ArrowCounterClockwiseIcon } from '@phosphor-icons/react';
 
 type ViewerAction = 'reset' | 'zoom-in' | 'zoom-out';
 
@@ -71,14 +72,24 @@ export function ThreeDViewer({ javascript, title }: { javascript: string; title:
       <div className="three-d-controls">
         <p>Drag to rotate · right-drag or two fingers to pan · scroll or pinch to zoom</p>
         <div>
-          <button type="button" onClick={() => control('zoom-out')} aria-label="Zoom 3D model out">
-            −
+          <button
+            type="button"
+            disabled={state !== 'ready'}
+            onClick={() => control('zoom-out')}
+            aria-label="Zoom 3D model out"
+          >
+            <MinusIcon size={18} />
           </button>
-          <button type="button" onClick={() => control('zoom-in')} aria-label="Zoom 3D model in">
-            +
+          <button
+            type="button"
+            disabled={state !== 'ready'}
+            onClick={() => control('zoom-in')}
+            aria-label="Zoom 3D model in"
+          >
+            <PlusIcon size={18} />
           </button>
-          <button type="button" onClick={() => control('reset')}>
-            Reset view
+          <button type="button" disabled={state !== 'ready'} onClick={() => control('reset')}>
+            <ArrowCounterClockwiseIcon size={18} /> Reset view
           </button>
         </div>
       </div>

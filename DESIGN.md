@@ -22,6 +22,6 @@
 
 [Appearance initialization](apps/web/src/lib/appearance.ts) defaults to Grove for fresh profiles and blocked storage. Keep the server fallback, pre-hydration script and tests aligned. Preserve explicit Grove, Mocha, Fern, Clay and Ocean choices, `noteesta-theme` and `noteesta-reader-background`.
 
-Apply this direction to the dashboard and settings (PR 4), reader and editor (PR 5), and practice materials (PR 6). Bring the landing page and public demo into alignment in PR 7. Until then, use the public pages for interaction references, not palette decisions.
+Keep the [public site tokens](apps/site/src/app/globals.css) aligned with the workspace. The [landing page](apps/site/src/app/daybook.css) and [sample Study Pill](apps/site/src/app/app/sample-pill.css) use the same local palette and spring. Check both routes when changing either app’s appearance defaults.
 
 For visual review, compare desktop and narrow mobile layouts, including 320px and 200% zoom. Check keyboard navigation, reduced motion, light and dark surfaces, and menus and dialogs rendered through portals. For appearance changes, also check a fresh profile, blocked storage, and a saved nondefault palette after reload and direct Pill navigation.

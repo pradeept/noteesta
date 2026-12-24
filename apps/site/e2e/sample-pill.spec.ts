@@ -117,6 +117,41 @@ test('flashcards and quizzes respond and retain answers between activities', asy
   await expect(page.getByRole('button', { name: 'Upload sample sources' })).toBeVisible();
 });
 
+test('practice keeps independent question positions and answers', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/app#demo-practice');
+  const card = page.locator('.sample-flashcard');
+  await card.press('ArrowRight');
+  await expect(card).toHaveAccessibleName(/What supplies energy/);
+  await activity(page, 'Multiple choice').click();
+  await page.getByRole('button', { name: 'Next question' }).click();
+  await page.getByRole('button', { name: 'A In the stroma' }).click();
+  await expect(page.getByRole('status')).toBeFocused();
+  await activity(page, 'True or false').click();
+  await expect(page.getByText('Question 1 of 2')).toBeVisible();
+  await page.getByRole('button', { name: 'Next question' }).click();
+  await page.getByRole('button', { name: 'B False' }).click();
+  await expect(page.getByRole('status')).toContainText('Correct answer: True');
+  await activity(page, 'Multiple choice').click();
+  await expect(page.getByRole('status')).toContainText('Correct.');
+  await page.getByRole('button', { name: 'Previous question' }).click();
+  await expect(page.getByText('Pick an answer to see how you did.')).toBeVisible();
+  await expect(page.locator('html')).toHaveJSProperty('scrollWidth', 320);
+});
+
+test('sample Ask opens evidence and restores keyboard focus', async ({ page }) => {
+  await openSample(page);
+  await page.getByText('Ask this Pill', { exact: true }).press('Enter');
+  await page.getByRole('button', { name: 'Where does the released oxygen come from?' }).click();
+  const ask = page.locator('.sample-ask');
+  await expect(ask).toContainText('Water split');
+  const source = ask.getByRole('button', { name: /Lecture 04/ });
+  await source.press('Enter');
+  await expect(page.getByRole('dialog')).toContainText('Splitting water');
+  await page.keyboard.press('Escape');
+  await expect(source).toBeFocused();
+});
+
 test('source dialog supports keyboard dismissal and restores focus; roadmap opens a chapter', async ({
   page,
 }) => {

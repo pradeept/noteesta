@@ -701,16 +701,43 @@ html[data-theme='dark'] .notes-prose span:is([style*='#b91c1c'], [style*='rgb(18
 @layer components {
   :root {
     color-scheme: light;
-    --bg: oklch(0.985 0.006 145);
-    --panel: oklch(0.962 0.011 145);
-    --panel-strong: oklch(0.93 0.018 145);
+    --bg: oklch(0.99 0.003 148);
+    --panel: oklch(0.964 0.01 148);
+    --panel-strong: oklch(0.935 0.018 148);
+    --marker: #ffd578;
+    /* Workspace spring, stiffness 520 / damping 23. */
+    --spring: 650ms
+      linear(
+        0,
+        0.1914,
+        0.5619,
+        0.8935,
+        1.0926,
+        1.1587,
+        1.1368,
+        1.0793,
+        1.024,
+        0.9886,
+        0.9752,
+        0.9771,
+        0.9858,
+        0.995,
+        1.0012,
+        1.0038,
+        1.0038,
+        1.0025,
+        1.001,
+        0.9999,
+        1,
+        1
+      );
     --ink: oklch(0.255 0.025 148);
     --muted: oklch(0.45 0.02 148);
     --faint: oklch(0.58 0.018 148);
     --line: oklch(0.875 0.015 145);
     --accent: oklch(0.43 0.095 148);
     --accent-hover: oklch(0.37 0.09 148);
-    --accent-soft: oklch(0.905 0.035 148);
+    --accent-soft: oklch(0.942 0.025 148);
     --on-accent: oklch(0.985 0.006 145);
     --danger: oklch(0.5 0.16 28);
     --danger-soft: oklch(0.945 0.035 28);
@@ -728,6 +755,7 @@ html[data-theme='dark'] .notes-prose span:is([style*='#b91c1c'], [style*='rgb(18
 
   :root[data-theme='dark'] {
     color-scheme: dark;
+    --marker: #73501e;
     --bg: oklch(0.205 0.012 148);
     --panel: oklch(0.245 0.017 148);
     --panel-strong: oklch(0.29 0.022 148);
@@ -1404,8 +1432,8 @@ html[data-theme='dark'] .notes-prose span:is([style*='#b91c1c'], [style*='rgb(18
     place-items: center;
     margin: 0;
     padding: 24px;
-    background: #f5f3ed;
-    color: #354739;
+    background: var(--panel);
+    color: var(--ink);
     text-align: center;
     line-height: 1.5;
   }
@@ -1427,7 +1455,8 @@ html[data-theme='dark'] .notes-prose span:is([style*='#b91c1c'], [style*='rgb(18
 
   .three-d-controls > div {
     display: flex;
-    flex: none;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 6px;
   }
 
@@ -2744,6 +2773,32 @@ html[data-theme='dark'] .notes-prose span:is([style*='#b91c1c'], [style*='rgb(18
     --collection-slate: oklch(0.5 0.045 245);
   }
 
+  :root[data-palette='mocha'] {
+    --bg: #fffaf0;
+    --panel: #fffefa;
+    --panel-strong: #f1dfd2;
+    --ink: #202e29;
+    --muted: #605952;
+    --line: #202e2933;
+    --accent: #754936;
+    --accent-hover: #603b2c;
+    --accent-soft: #f1dfd2;
+    --on-accent: #fff;
+    --shadow: 0 8px 35px #231e1010;
+  }
+  :root[data-theme='dark'][data-palette='mocha'] {
+    --bg: #211c19;
+    --panel: #2d2622;
+    --panel-strong: #40352e;
+    --ink: #fff5e7;
+    --muted: #d4c6b9;
+    --line: #fff5e738;
+    --accent: #edbe9e;
+    --accent-hover: #f6d2b8;
+    --accent-soft: #493328;
+    --on-accent: #281a13;
+    --shadow: 0 8px 35px #100c0933;
+  }
   :root[data-palette='fern'] {
     --accent: oklch(0.42 0.105 135);
     --accent-hover: oklch(0.36 0.1 135);

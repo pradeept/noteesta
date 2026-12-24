@@ -35,7 +35,7 @@ export const lectureCitation: Citation = {
   sourceName: 'Lecture 04: Photosynthesis',
   locator: '08:42',
   excerpt:
-    'The light-dependent reactions take place in the thylakoid membrane. They supply ATP and NADPH to the Calvin cycle.',
+    'The light-dependent reactions take place in the thylakoid membrane. Splitting water releases oxygen. These reactions supply ATP and NADPH to the Calvin cycle.',
 };
 
 export const slidesCitation: Citation = {
@@ -168,6 +168,15 @@ export const demoPill: StudyPill = {
         explanation: 'ATP and NADPH connect energy capture to carbon fixation.',
         citations: [lectureCitation, slidesCitation],
       },
+      {
+        id: 'mcq-2',
+        question: 'Where does the Calvin cycle take place?',
+        choices: ['In the stroma', 'In the thylakoid membrane', 'In the nucleus'],
+        correctIndex: 0,
+        explanation:
+          'The Calvin cycle uses ATP and NADPH in the stroma, the fluid surrounding the thylakoids.',
+        citations: [slidesCitation, notesCitation],
+      },
     ],
     trueFalse: [
       {
@@ -176,6 +185,13 @@ export const demoPill: StudyPill = {
         answer: false,
         explanation: 'The released oxygen comes from water split during the light reactions.',
         citations: [lectureCitation],
+      },
+      {
+        id: 'tf-2',
+        statement: 'The Calvin cycle uses carbon dioxide to make G3P.',
+        answer: true,
+        explanation: 'Carbon from carbon dioxide becomes part of G3P, a building block for sugars.',
+        citations: [slidesCitation],
       },
     ],
     roadmap: [

@@ -38,7 +38,7 @@ export function PlantDiagram({ active }: { active: Topic }) {
           <circle r="23" fill="#ffb53f" />
           <path d="M-8 -6v5m15 -5v5M-6 7q6 6 12 -1" fill="none" />
         </g>
-        <g transform="translate(66 53)">
+        <g transform="translate(66 53)" stroke="currentColor">
           {Array.from({ length: 12 }, (_, index) => (
             <path key={index} d="M0 -30v-10" transform={`rotate(${index * 30})`} />
           ))}
@@ -46,6 +46,7 @@ export function PlantDiagram({ active }: { active: Topic }) {
         </g>
         <path
           d="M110 57q42 -23 77 5l-14 -1m14 1l-6 -12M391 91q-3 28 -45 34l9 -11m-9 11l15 4M122 214q-23 20 49 25l-13 -9m13 9l-14 6"
+          stroke="currentColor"
           fill="none"
         />
         <path d="M195 256q-7 -18 13 -20q15 -18 27 1q21 -1 19 19Z" fill="#d68b55" />
@@ -61,10 +62,10 @@ export function PlantDiagram({ active }: { active: Topic }) {
               width="66"
               height="28"
               rx="7"
-              fill="#ffda79"
+              fill="var(--marker)"
             />
           )}
-          <text fontSize="25" fill="#202e29">
+          <text fontSize="25" fill="currentColor">
             {text}
           </text>
         </g>

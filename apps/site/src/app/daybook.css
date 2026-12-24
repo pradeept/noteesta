@@ -1,13 +1,13 @@
 .marketing-page.daybook,
 .demo-page.daybook {
-  --m-bg: #fffaf0;
-  --m-ink: #202e29;
-  --m-line: #202e2933;
-  --m-muted: #53483e;
-  --m-green: #754936;
-  --m-pale: #f1dfd2;
-  --sheet: #fffefa;
-  --marker: #ffd578;
+  --sheet: var(--panel);
+  --paper:
+    repeating-linear-gradient(
+      transparent 0 31px,
+      color-mix(in srgb, var(--line) 55%, transparent) 31px 32px
+    ),
+    var(--bg);
+  --paper-shadow: var(--shadow), 6px 7px var(--accent-soft), 7px 8px var(--accent);
   --heading: var(--day-display), Georgia, serif;
   font:
     400 16px/1.55 var(--day-body),
@@ -120,9 +120,9 @@
       700 14px/1.55 var(--day-body),
       sans-serif;
     padding: 10px 14px;
-    border-radius: 40px;
+    border-radius: 12px;
     transition:
-      transform 0.38s cubic-bezier(0.22, 2, 0.42, 1),
+      transform var(--spring),
       background-color 0.18s;
     @media (hover: hover) {
       &:hover {
@@ -144,10 +144,10 @@
   }
   .primary,
   .row [aria-pressed='true'] {
-    color: white;
+    color: var(--on-accent);
     background: var(--m-green);
     &:hover {
-      background-color: #603b2c;
+      background-color: var(--accent-hover);
     }
   }
   .primary {
@@ -173,6 +173,7 @@
     border: 1px solid var(--m-line);
   }
   .evidence {
+    box-shadow: var(--shadow);
     margin: auto;
     width: min(440px, 90%);
     text-align: left;
@@ -192,13 +193,10 @@
     position: relative;
     padding: 36px 30px 22px;
     transform: rotate(2deg);
-    border: 1px solid #dacdb2;
+    border: 1px solid var(--line);
     border-radius: 4px 18px 10px 2px;
-    background: repeating-linear-gradient(transparent 0 31px, #43789d16 31px 32px), #fffef9;
-    box-shadow:
-      0 16px 35px #51411918,
-      7px 8px #eed6a6,
-      8px 9px #ad8b61;
+    background: var(--paper);
+    box-shadow: var(--paper-shadow);
     &::before {
       content: '';
       position: absolute;
@@ -207,7 +205,7 @@
       width: 34%;
       height: 35px;
       transform: rotate(-6deg);
-      background: #ffd578bf;
+      background: color-mix(in srgb, var(--marker) 75%, transparent);
       clip-path: polygon(
         1% 0,
         100% 0,
@@ -244,7 +242,9 @@
     }
     @media (prefers-reduced-motion: no-preference) {
       .highlight {
-        animation: daybook-settle 0.5s cubic-bezier(0.2, 1.7, 0.38, 1);
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: daybook-settle var(--spring);
       }
     }
   }
@@ -254,16 +254,25 @@
     margin-top: 42px;
     li:nth-child(2) {
       transform: rotate(-2deg);
-      background: #ffe39a;
+      background: var(--bg);
     }
     li:last-child {
       transform: rotate(2deg);
-      background: #f7ceba;
+      background: var(--panel-strong);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .evidence[open],
+    .feature details[open] > div,
+    #faq details[open] p {
+      animation: daybook-settle var(--spring);
     }
   }
   .number {
     display: block;
-    font: 700 34px var(--heading);
+    font:
+      700 34px var(--day-hand),
+      cursive;
     color: var(--m-green);
     margin-bottom: 26px;
   }
