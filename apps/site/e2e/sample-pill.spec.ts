@@ -139,6 +139,41 @@ test('source dialog supports keyboard dismissal and restores focus; roadmap open
   await expect(page.getByRole('heading', { name: 'What to remember' })).toBeVisible();
 });
 
+for (const width of [390, 1024, 1440]) {
+  test(`checking evidence keeps the reading position at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 760 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/app#section-connection');
+    const notes = page.getByRole('article', { name: 'Study notes' });
+    const lecture = notes.getByRole('button', { name: /Lecture 04/ });
+    const slides = notes.getByRole('button', { name: /slides.pdf/ });
+    await expect(notes.getByRole('heading')).toHaveText('How the two stages connect');
+    await expect(notes.getByRole('heading')).toBeFocused();
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    await lecture.focus();
+    await expect(lecture).toBeInViewport();
+    const position = await notes.boundingBox();
+    await page.keyboard.press('Enter');
+    const source = page.getByRole('dialog');
+    await expect(source).toContainText('thylakoid membrane');
+    await expect(source).toBeInViewport();
+    expect(await source.evaluate((el) => el.matches(':modal'))).toBe(width < 1154);
+    expect(await notes.boundingBox()).toEqual(position);
+    if (width === 1440) {
+      await slides.click();
+      await expect(source).toContainText('page 6');
+      await expect(source).toContainText('carbon dioxide into G3P');
+      await source.getByRole('button', { name: 'Return to study' }).click();
+      await expect(slides).toBeFocused();
+    } else {
+      await page.keyboard.press('Escape');
+      await expect(lecture).toBeFocused();
+    }
+    await expect(source).toBeHidden();
+    expect(await notes.boundingBox()).toEqual(position);
+  });
+}
+
 test('existing deep links bypass setup and 3D loads only when opened', async ({ page }) => {
   const runtimeRequests: string[] = [];
   page.on('request', (request) => {
@@ -167,7 +202,7 @@ test('3D failure retains the model description and source references', async ({ 
   ).toBeVisible();
 });
 
-for (const width of [375, 768, 1440]) {
+for (const width of [320, 390, 760, 761, 768, 1024, 1440]) {
   test(`responsive journey and exploration at ${width}px with reduced motion`, async ({
     page,
   }, testInfo) => {
@@ -182,6 +217,9 @@ for (const width of [375, 768, 1440]) {
     await page.getByRole('button', { name: 'Upload sample sources' }).click();
     await page.getByRole('button', { name: 'Prepare my Study Pill' }).click();
     await expect(activity(page, 'Notes')).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({
       path: testInfo.outputPath(`sample-notes-${width}.png`),

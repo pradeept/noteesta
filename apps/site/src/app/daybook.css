@@ -1,4 +1,5 @@
-.marketing-page.daybook {
+.marketing-page.daybook,
+.demo-page.daybook {
   --m-bg: #fffaf0;
   --m-ink: #202e29;
   --m-line: #202e2933;
@@ -11,7 +12,9 @@
   font:
     400 16px/1.55 var(--day-body),
     sans-serif;
+}
 
+.marketing-page.daybook {
   .wrap,
   .marketing-footer {
     width: min(1140px, 90%);

@@ -26,6 +26,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { demoPill, demoThreeDJavaScript } from '@/lib/fixtures';
 import type { Citation, MaterialKey } from '@/lib/types';
+import { PlantDiagram, type Topic } from './plant-diagram';
 
 const ThreeDViewer = dynamic(
   () => import('@/components/three-d-viewer').then((module) => module.ThreeDViewer),
@@ -33,6 +34,16 @@ const ThreeDViewer = dynamic(
 );
 
 const artifact = demoPill.artifact!;
+const chapterTopics: Record<string, Topic> = {
+  overview: 'Light',
+  connection: 'Carbon',
+  remember: 'Water',
+};
+const sourceCitations = new Map(
+  artifact.sections.flatMap((section) =>
+    section.citations.map((citation) => [citation.sourceId, citation] as const),
+  ),
+);
 type Stage = 'sources' | 'uploading' | 'materials' | 'preparing' | 'explore';
 type Activity = MaterialKey | 'visual';
 const activities = [
@@ -80,17 +91,16 @@ const visualDetails = [
 ];
 
 function Sources({
-  ready,
   uploading,
   onSource,
 }: {
-  ready: boolean;
   uploading: boolean;
   onSource?: (citation: Citation) => void;
 }) {
   return (
     <div className="sample-files">
       {demoPill.sources.map((source, index) => {
+        const citation = sourceCitations.get(source.id);
         const Icon = sourceIcons[source.kind as keyof typeof sourceIcons] ?? ImageIcon;
         return (
           <div className="sample-file" key={source.id}>
@@ -101,28 +111,18 @@ function Sources({
               <strong>{source.name}</strong>
               <span>{source.detail}</span>
             </div>
-            {onSource ? (
+            {onSource && citation ? (
               <button
                 className="sample-button sample-small"
                 type="button"
-                onClick={() =>
-                  onSource({
-                    sourceId: source.id,
-                    sourceName: source.name,
-                    locator:
-                      source.kind === 'audio'
-                        ? '08:42'
-                        : source.kind === 'pdf'
-                          ? 'page 6'
-                          : 'page 1',
-                    excerpt: source.excerpt ?? '',
-                  })
-                }
+                aria-haspopup="dialog"
+                onClick={(event) => {
+                  event.currentTarget.focus({ preventScroll: true });
+                  onSource(citation);
+                }}
               >
                 View excerpt
               </button>
-            ) : ready ? (
-              <CheckCircleIcon className="sample-file-check" size={22} aria-label="Uploaded" />
             ) : uploading ? (
               <span className="sample-upload-track" aria-label={`Uploading ${source.name}`}>
                 <span style={{ animationDelay: `${index * 100}ms` }} />
@@ -151,7 +151,11 @@ function References({
         <button
           type="button"
           key={`${citation.sourceId}-${citation.locator}`}
-          onClick={() => onOpen(citation)}
+          aria-haspopup="dialog"
+          onClick={(event) => {
+            event.currentTarget.focus({ preventScroll: true });
+            onOpen(citation);
+          }}
         >
           {citation.sourceName} <span>· {citation.locator}</span>{' '}
           <ArrowRightIcon size={13} aria-hidden="true" />
@@ -183,7 +187,6 @@ function Quiz({
   const correct = answer === correctIndex;
   return (
     <div className="sample-quiz">
-      <span className="sample-meta">One question. Give it a go.</span>
       <h3>{question}</h3>
       <div className="sample-answers" aria-label="Answer choices">
         {choices.map((choice, index) => (
@@ -243,11 +246,12 @@ export function SamplePillJourney() {
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
   const [answers, setAnswers] = useState<Record<string, number | undefined>>({});
   const [sourcesOpen, setSourcesOpen] = useState(false);
-  const [citation, setCitation] = useState<Citation | null>(null);
+  const [evidence, setEvidence] = useState<{ citation: Citation; fromList: boolean } | null>(null);
+  const citation = evidence?.citation;
   const heading = useRef<HTMLHeadingElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const activityHeading = useRef<HTMLHeadingElement>(null);
-  const previousFocusKey = useRef('sources:notes');
+  const previousFocusKey = useRef('sources:notes:0');
   const stageIndex =
     stage === 'sources' || stage === 'uploading'
       ? 0
@@ -262,23 +266,27 @@ export function SamplePillJourney() {
   const section = artifact.sections[chapter];
   const card = artifact.flashcards[cardIndex];
   const stageTitle =
-    stage === 'sources' || stage === 'uploading'
-      ? 'A few sources. A whole new way to study.'
-      : stage === 'materials'
-        ? 'How do you like to learn?'
-        : stage === 'preparing'
-          ? 'Connecting the dots for you.'
-          : demoPill.title;
+    stage === 'sources' || stage === 'uploading' ? (
+      <>
+        Three sources. <em>One Study Pill.</em>
+      </>
+    ) : stage === 'materials' ? (
+      'How do you like to learn?'
+    ) : stage === 'preparing' ? (
+      'Connecting the dots for you.'
+    ) : (
+      demoPill.title
+    );
 
   useEffect(() => {
-    const focusKey = `${stage === 'uploading' ? 'sources' : stage}:${active}`;
+    const focusKey = `${stage === 'uploading' ? 'sources' : stage}:${active}:${chapter}`;
     if (previousFocusKey.current === focusKey) return undefined;
     previousFocusKey.current = focusKey;
     const frame = requestAnimationFrame(() =>
       (stage === 'explore' ? activityHeading.current : heading.current)?.focus(),
     );
     return () => cancelAnimationFrame(frame);
-  }, [stage, active]);
+  }, [stage, active, chapter]);
 
   useEffect(() => {
     if (stage !== 'uploading' && stage !== 'preparing') return undefined;
@@ -319,15 +327,41 @@ export function SamplePillJourney() {
   }, []);
 
   useEffect(() => {
-    if (citation && !dialog.current?.open) dialog.current?.showModal();
-  }, [citation]);
+    const panel = dialog.current;
+    if (!evidence || !panel) return;
+    const wide = window.matchMedia('(min-width: 1154px)');
+    // The full-width source list sits above the reader, outside its evidence rail.
+    const inline = wide.matches && !evidence.fromList;
+    if (inline) panel.show();
+    else panel.showModal();
+    function resize() {
+      if (inline && !wide.matches) panel?.close();
+    }
+    function escape(event: KeyboardEvent) {
+      if (inline && event.key === 'Escape') panel?.close();
+    }
+    window.addEventListener('resize', resize);
+    window.addEventListener('keydown', escape);
+    return () => {
+      window.removeEventListener('resize', resize);
+      window.removeEventListener('keydown', escape);
+    };
+  }, [evidence]);
 
+  useEffect(() => {
+    dialog.current?.close();
+  }, [active, chapter, cardIndex, revealed, answers]);
+
+  function openReference(citation: Citation) {
+    setEvidence({ citation, fromList: false });
+  }
   function jumpToSample() {
     setSelected([...allMaterials]);
     setStage('explore');
     setActive('notes');
   }
   function restart() {
+    setEvidence(null);
     setStage('sources');
     setSelected([...allMaterials]);
     setActive('notes');
@@ -354,76 +388,76 @@ export function SamplePillJourney() {
 
   return (
     <div className="sample-journey">
-      <div className="sample-topline">
-        <ol className="sample-steps" aria-label="Your sample journey">
-          {stageNames.map((label, index) => (
-            <li
-              key={label}
-              aria-current={stageIndex === index ? 'step' : undefined}
-              data-complete={stageIndex > index}
-            >
-              <span>
-                {stageIndex > index ? (
-                  <CheckIcon size={13} weight="bold" aria-hidden="true" />
-                ) : (
-                  index + 1
-                )}
-              </span>
-              <span>{label}</span>
-            </li>
-          ))}
-        </ol>
-        {stage === 'explore' ? (
-          <button type="button" className="sample-text-button" onClick={restart}>
-            <ArrowsClockwiseIcon size={16} aria-hidden="true" />
-            Start again
-          </button>
-        ) : (
+      {stage !== 'explore' && (
+        <div className="sample-topline">
+          <ol className="sample-steps" aria-label="Your sample journey">
+            {stageNames.map((label, index) => (
+              <li
+                key={label}
+                aria-current={stageIndex === index ? 'step' : undefined}
+                data-complete={stageIndex > index}
+              >
+                <span>
+                  {stageIndex > index ? (
+                    <CheckIcon size={13} weight="bold" aria-hidden="true" />
+                  ) : (
+                    index + 1
+                  )}
+                </span>
+                <span>{label}</span>
+              </li>
+            ))}
+          </ol>
           <button type="button" className="sample-text-button" onClick={jumpToSample}>
             Jump to the sample <ArrowRightIcon size={16} aria-hidden="true" />
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       <div className={`sample-intro ${stage === 'explore' ? 'sample-intro-compact' : ''}`}>
-        <p className="sample-meta">
-          <LeafIcon size={17} aria-hidden="true" />
-          {stage === 'explore'
-            ? 'Biology · Your sample Study Pill'
-            : 'A little photosynthesis. A little possibility.'}
-        </p>
         <h1 ref={heading} tabIndex={-1}>
           {stageTitle}
         </h1>
-        <p className="sample-deck">
-          {stage === 'sources' || stage === 'uploading'
-            ? 'Take a lecture, some slides, and a page of scribbles. Let’s turn them into something that clicks.'
-            : stage === 'materials'
-              ? 'The notes are on us. Pick the extras you’d like to explore.'
-              : stage === 'preparing'
-                ? 'Same sources. Different ways to make sense of them.'
-                : 'Read a little. Follow the energy. Test an idea. Make it yours.'}
-        </p>
+        {stage === 'explore' ? (
+          <div className="sample-actions">
+            <button
+              type="button"
+              className="sample-button"
+              aria-expanded={sourcesOpen}
+              aria-controls="sample-sources"
+              onClick={() => setSourcesOpen((open) => !open)}
+            >
+              <BookOpenIcon size={17} aria-hidden="true" />
+              {sourcesOpen ? 'Hide sources' : `View ${demoPill.sources.length} sources`}
+            </button>
+            <button type="button" className="sample-text-button" onClick={restart}>
+              <ArrowsClockwiseIcon size={16} aria-hidden="true" />
+              Start again
+            </button>
+          </div>
+        ) : (
+          <p className="sample-deck">
+            {stage === 'sources' || stage === 'uploading'
+              ? 'Turn a recorded lecture, slides and handwritten notes into a lesson on photosynthesis.'
+              : stage === 'materials'
+                ? 'Choose the activities you’d like alongside your notes.'
+                : 'Your sample uses preset content. You can skip the animation.'}
+          </p>
+        )}
       </div>
 
       {stage === 'sources' || stage === 'uploading' ? (
         <section className="sample-upload-layout" aria-label="Upload sample sources">
           <div className="sample-upload-panel">
             <div className="sample-upload-heading">
-              <span className="sample-upload-symbol">
-                <UploadSimpleIcon size={29} aria-hidden="true" />
-              </span>
-              <div>
-                <h2>Your lesson starts here.</h2>
-                <p>Three different formats. One topic.</p>
-              </div>
+              <h2>Sample sources</h2>
             </div>
-            <Sources ready={false} uploading={stage === 'uploading'} />
+            <Sources uploading={stage === 'uploading'} />
             <div className="sample-upload-footer">
               <span role="status">
                 {stage === 'uploading'
                   ? 'Adding your sample sources…'
-                  : 'Sample files, already picked for you.'}
+                  : 'Simulated upload. No account or files needed.'}
               </span>
               <button
                 className="sample-button sample-primary"
@@ -437,21 +471,9 @@ export function SamplePillJourney() {
             </div>
           </div>
           <aside className="sample-preview-note">
-            <span className="sample-preview-icon">
-              <SunIcon size={32} weight="duotone" aria-hidden="true" />
-            </span>
-            <h2>
-              From “wait, what?”
-              <br />
-              to “oh, I get it.”
-            </h2>
-            <p>
-              Follow the journey from scattered class materials to clear ideas, curious questions,
-              and a chloroplast you can turn around.
-            </p>
-            <span className="sample-demo-disclosure">
-              An interactive simulation. No real uploads, account, or saved data.
-            </span>
+            <span>Photosynthesis</span>
+            <PlantDiagram active="Light" />
+            <p>How do plants turn light into sugar?</p>
           </aside>
         </section>
       ) : null}
@@ -545,109 +567,83 @@ export function SamplePillJourney() {
           <button type="button" className="sample-text-button" onClick={() => setStage('explore')}>
             Skip animation <ArrowRightIcon size={16} aria-hidden="true" />
           </button>
-          <span className="sample-demo-disclosure">
-            A preview of preparation, using preset sample content.
-          </span>
         </section>
       ) : null}
 
       {stage === 'explore' ? (
         <div className="sample-explorer">
-          <div className="sample-explorer-bar">
-            <span>
-              <CheckCircleIcon size={18} weight="fill" aria-hidden="true" />
-              Your sample is ready. Take a look around.
-            </span>
-            <button
-              type="button"
-              className="sample-text-button"
-              aria-expanded={sourcesOpen}
-              aria-controls="sample-sources"
-              onClick={() => setSourcesOpen((open) => !open)}
-            >
-              {sourcesOpen ? 'Hide sources' : 'View 3 sources'}
-              <BookOpenIcon size={16} aria-hidden="true" />
-            </button>
-          </div>
           {sourcesOpen ? (
             <section
               id="sample-sources"
               className="sample-source-drawer"
               aria-label="Sample sources"
             >
-              <h2>Everything starts with these.</h2>
-              <Sources ready uploading={false} onSource={setCitation} />
+              <h2>Sample sources</h2>
+              <Sources
+                uploading={false}
+                onSource={(citation) => setEvidence({ citation, fromList: true })}
+              />
             </section>
           ) : null}
           <div className="sample-explorer-layout">
-            <nav className="sample-activity-nav" aria-label="Study activities">
-              {available.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-pressed={active === item.id}
-                  onClick={() => setActive(item.id)}
-                >
-                  <item.icon
-                    size={21}
-                    weight={active === item.id ? 'fill' : 'regular'}
-                    aria-hidden="true"
-                  />
-                  <span>{item.label}</span>
-                  {active === item.id ? (
-                    <ArrowRightIcon className="sample-nav-arrow" size={16} aria-hidden="true" />
-                  ) : null}
-                </button>
-              ))}
-              <p>
-                One lesson.
-                <br />A few ways in.
-              </p>
-            </nav>
+            <div className="sample-rail">
+              <nav className="sample-activity-nav" aria-label="Study activities">
+                <span className="sample-meta">Notebook</span>
+                {available.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={active === item.id}
+                    onClick={() => setActive(item.id)}
+                  >
+                    <item.icon
+                      size={21}
+                      weight={active === item.id ? 'fill' : 'regular'}
+                      aria-hidden="true"
+                    />
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+              </nav>
+              <nav className="sample-chapters" aria-label="Note chapters">
+                <span className="sample-meta">Contents</span>
+                {artifact.sections.map((item, index) => (
+                  <button
+                    type="button"
+                    key={item.id}
+                    aria-pressed={active === 'notes' && chapter === index}
+                    onClick={() => openChapter(index)}
+                  >
+                    {item.title}
+                  </button>
+                ))}
+              </nav>
+            </div>
             <div className="sample-activity-area" data-activity={active}>
-              <div className="sample-activity-title">
-                <span className="sample-meta">
-                  {activities.find((item) => item.id === active)?.detail}
-                </span>
-                <h2 tabIndex={-1} ref={activityHeading}>
-                  {activities.find((item) => item.id === active)?.label}
-                </h2>
-              </div>
+              {active !== 'notes' && (
+                <div className="sample-activity-title">
+                  <span className="sample-meta">
+                    {activities.find((item) => item.id === active)?.detail}
+                  </span>
+                  <h2 tabIndex={-1} ref={activityHeading}>
+                    {activities.find((item) => item.id === active)?.label}
+                  </h2>
+                </div>
+              )}
               {active === 'notes' ? (
                 <article aria-label="Study notes">
-                  <div className="sample-big-idea">
-                    <span>
-                      <LeafIcon size={20} aria-hidden="true" />
-                      The big idea
-                    </span>
-                    <p>{artifact.summary}</p>
-                  </div>
-                  <nav className="sample-chapters" aria-label="Note chapters">
-                    {artifact.sections.map((item, index) => (
-                      <button
-                        type="button"
-                        key={item.id}
-                        aria-pressed={chapter === index}
-                        onClick={() => setChapter(index)}
-                      >
-                        <span>{index + 1}</span>
-                        {item.title}
-                      </button>
-                    ))}
-                  </nav>
-                  <section
-                    className="sample-chapter"
-                    id={`section-${section.id}`}
-                    aria-live="polite"
-                  >
+                  <section className="sample-chapter" id={`section-${section.id}`}>
                     <span className="sample-meta">
                       Chapter {chapter + 1} of {artifact.sections.length}
                     </span>
-                    <h3>{section.title}</h3>
+                    <h2 tabIndex={-1} ref={activityHeading}>
+                      {section.title}
+                    </h2>
+                    <PlantDiagram active={chapterTopics[section.id]} />
                     <div className="sample-prose">
                       <ReactMarkdown remarkPlugins={[remarkGfm]}>{section.markdown}</ReactMarkdown>
                     </div>
-                    <References citations={section.citations} onOpen={setCitation} />
+                    <References citations={section.citations} onOpen={openReference} />
                   </section>
                   <div className="sample-pagination">
                     <button
@@ -662,7 +658,7 @@ export function SamplePillJourney() {
                     {chapter < artifact.sections.length - 1 ? (
                       <button
                         type="button"
-                        className="sample-button"
+                        className="sample-button sample-primary"
                         onClick={() => setChapter((index) => index + 1)}
                       >
                         Next chapter
@@ -718,7 +714,7 @@ export function SamplePillJourney() {
                       </div>
                     </dl>
                   </div>
-                  <References citations={artifact.visuals[0].citations} onOpen={setCitation} />
+                  <References citations={artifact.visuals[0].citations} onOpen={openReference} />
                 </section>
               ) : null}
               {active === 'threeD' ? (
@@ -726,7 +722,7 @@ export function SamplePillJourney() {
                   <h3>{artifact.threeD?.title}</h3>
                   <p className="sample-hint">{artifact.threeD?.description}</p>
                   <ThreeDViewer javascript={demoThreeDJavaScript} title="Chloroplast model" />
-                  <References citations={artifact.threeD?.citations ?? []} onOpen={setCitation} />
+                  <References citations={artifact.threeD?.citations ?? []} onOpen={openReference} />
                 </section>
               ) : null}
               {active === 'flashcards' ? (
@@ -777,7 +773,7 @@ export function SamplePillJourney() {
                     </button>
                   </div>
                   {revealed[card.id] ? (
-                    <References citations={card.citations} onOpen={setCitation} />
+                    <References citations={card.citations} onOpen={openReference} />
                   ) : null}
                 </section>
               ) : null}
@@ -794,7 +790,7 @@ export function SamplePillJourney() {
                       onAnswer={(answer) =>
                         setAnswers((current) => ({ ...current, [question.id]: answer }))
                       }
-                      onSource={setCitation}
+                      onSource={openReference}
                     />
                   ))
                 : null}
@@ -811,7 +807,7 @@ export function SamplePillJourney() {
                       onAnswer={(answer) =>
                         setAnswers((current) => ({ ...current, [question.id]: answer }))
                       }
-                      onSource={setCitation}
+                      onSource={openReference}
                     />
                   ))
                 : null}
@@ -857,40 +853,50 @@ export function SamplePillJourney() {
                 </button>
               </div>
             </div>
+            <aside className="sample-big-idea">
+              <span className="sample-meta">The big idea</span>
+              <p>{artifact.summary}</p>
+            </aside>
+            <dialog
+              key={`${evidence?.fromList}:${citation?.sourceId}`}
+              ref={dialog}
+              className="sample-source-dialog"
+              aria-labelledby="sample-source-title"
+              onClose={() => setEvidence(null)}
+            >
+              {citation ? (
+                <>
+                  <div className="sample-dialog-top">
+                    <span className="sample-meta">Source · {citation.locator}</span>
+                    <button
+                      type="button"
+                      className="sample-button"
+                      aria-label="Close source"
+                      onClick={() => dialog.current?.close()}
+                    >
+                      <XIcon size={20} aria-hidden="true" />
+                    </button>
+                  </div>
+                  <h2 id="sample-source-title">{citation.sourceName}</h2>
+                  <blockquote>{citation.excerpt}</blockquote>
+                  <p className="sample-hint">Excerpt from the sample materials.</p>
+                  <button
+                    className="sample-button"
+                    type="button"
+                    onClick={() => dialog.current?.close()}
+                  >
+                    <ArrowLeftIcon size={16} aria-hidden="true" />
+                    Return to study
+                  </button>
+                </>
+              ) : null}
+            </dialog>
           </div>
           <p className="sample-explorer-disclosure">
             You’re exploring preset sample content. Your choices stay in this visit only.
           </p>
         </div>
       ) : null}
-      <dialog
-        ref={dialog}
-        className="sample-source-dialog"
-        aria-labelledby="sample-source-title"
-        onClose={() => setCitation(null)}
-      >
-        {citation ? (
-          <>
-            <div className="sample-dialog-top">
-              <span className="sample-meta">A little evidence behind the idea</span>
-              <button
-                type="button"
-                className="sample-button"
-                aria-label="Close source"
-                onClick={() => dialog.current?.close()}
-              >
-                <XIcon size={20} aria-hidden="true" />
-              </button>
-            </div>
-            <h2 id="sample-source-title">{citation.sourceName}</h2>
-            <p className="sample-hint">{citation.locator} · Sample excerpt</p>
-            <blockquote>{citation.excerpt}</blockquote>
-            <p className="sample-hint">
-              This is an excerpt from the bundled example, rather than an original file download.
-            </p>
-          </>
-        ) : null}
-      </dialog>
     </div>
   );
 }

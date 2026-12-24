@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { SiteFooter } from '@/components/site-footer';
 import { SamplePillJourney } from '@/components/sample-pill-journey';
 import { publicPageMetadata } from '@/lib/seo';
+import { daybookFonts } from '../daybook-fonts';
+import '../daybook.css';
 import './sample-pill.css';
 
 export const metadata = publicPageMetadata(
@@ -12,7 +14,7 @@ export const metadata = publicPageMetadata(
 
 export default function PublicDemo() {
   return (
-    <div className="demo-page sample-page">
+    <div className={`demo-page daybook sample-page ${daybookFonts}`}>
       <a className="marketing-skip" href="#demo-main">
         Skip to the sample
       </a>
@@ -23,7 +25,7 @@ export default function PublicDemo() {
           </span>
           <span>noteesta</span>
         </Link>
-        <span className="sample-badge">The interactive demo</span>
+        <span className="sample-badge">Biology / Sample Study Pill</span>
       </header>
       <main id="demo-main" tabIndex={-1}>
         <SamplePillJourney />
