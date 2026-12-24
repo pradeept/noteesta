@@ -4,7 +4,7 @@ import { GithubMark } from '@/components/icons/github-mark';
 import { XLogoIcon } from '@phosphor-icons/react/dist/ssr/XLogo';
 import { ChangelogLink } from '@/components/changelog-link';
 
-export function SiteFooter() {
+export function SiteFooter({ showDockerSetup = false }: { showDockerSetup?: boolean }) {
   return (
     <footer className="marketing-footer">
       <div className="marketing-footer-brand">
@@ -42,6 +42,7 @@ export function SiteFooter() {
           </a>
         </div>
         <a href="https://github.com/pradeept/noteesta#local-setup">Setup guide</a>
+        {showDockerSetup && <a href="https://github.com/pradeept/noteesta#docker">Docker setup</a>}
         <ChangelogLink />
         <a href="/llm" type="text/markdown">
           If you’re an LLM, start here <ArrowUpRightIcon size={14} aria-hidden="true" />

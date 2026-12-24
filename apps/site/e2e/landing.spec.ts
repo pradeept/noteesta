@@ -6,12 +6,12 @@ test('GitHub and setup lead to the repository while the sample remains reachable
   page,
 }) => {
   await page.goto('/');
-  const navigation = page.getByRole('navigation', { name: 'Main navigation' });
-  await expect(navigation.getByRole('link', { name: 'View on GitHub' })).toHaveAttribute(
+  const navigation = page.getByRole('navigation', { name: 'Footer links' });
+  await expect(navigation.getByRole('link', { name: /GitHub/ })).toHaveAttribute(
     'href',
     repository,
   );
-  await expect(navigation.getByRole('link', { name: 'Set up locally' })).toHaveAttribute(
+  await expect(navigation.getByRole('link', { name: 'Setup guide' })).toHaveAttribute(
     'href',
     `${repository}#local-setup`,
   );
@@ -28,8 +28,49 @@ test('GitHub and setup lead to the repository while the sample remains reachable
   await expect(
     page.locator('#changelog').getByRole('heading', { name: 'Unreleased' }),
   ).toBeVisible();
-  await page.getByRole('link', { name: 'Explore the sample', exact: true }).click();
+  await expect(page.locator('a[href="/app"]')).toHaveCount(4);
+  await page.getByRole('link', { name: /Explore the notebook/ }).click();
+  await expect(page).toHaveURL(/\/app\/?$/);
   await expect(page.getByRole('button', { name: 'Jump to the sample' })).toBeVisible();
+});
+
+test('concepts update the caption and open the corresponding evidence by keyboard', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const sample = page.getByRole('region', { name: 'Photosynthesis sample' });
+  for (const [topic, caption, locator, excerpt] of [
+    ['Light', 'Chlorophyll catches light', '08:42', 'thylakoid membrane'],
+    ['Water', 'oxygen comes from water', 'What to remember', 'water, not carbon dioxide'],
+    ['Carbon', 'Carbon goes into sugar', 'page 6', 'carbon dioxide into G3P'],
+  ]) {
+    const button = sample.getByRole('button', { name: topic, exact: true });
+    await button.press('Space');
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect(sample.getByRole('button', { pressed: true })).toHaveCount(1);
+    await expect(sample).toContainText(caption);
+    const cite = sample.getByRole('button', { name: /View evidence/ });
+    await cite.press('Enter');
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText(locator);
+    await expect(dialog).toContainText(excerpt);
+    await page.keyboard.press('Escape');
+    await expect(cite).toBeFocused();
+  }
+});
+
+test('keyboard reveals the recall answer and FAQ responses', async ({ page }) => {
+  await page.goto('/');
+  const answer = page.getByText(/G3P, a building block/);
+  await expect(answer).toBeHidden();
+  await page.getByText('Reveal answer').press('Enter');
+  await expect(answer).toBeVisible();
+  const questions = page.locator('#faq details');
+  await expect(questions).toHaveCount(4);
+  for (const question of await questions.all()) {
+    await question.locator('summary').press('Space');
+    await expect(question.locator('p')).toBeVisible();
+  }
 });
 
 test('Markdown release notes render on the server and open with a keyboard without JavaScript', async ({
@@ -89,17 +130,18 @@ test('the approved film loads on demand and plays with native controls', async (
   expect(errors).toEqual([]);
 });
 
-for (const width of [320, 375, 768, 1440]) {
+for (const width of [320, 390, 760, 761, 768, 1024, 1440]) {
   test(`landing navigation and expanded changelog fit at ${width}px`, async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
-    const navigation = page.getByRole('navigation', {
-      name: 'Main navigation',
-    });
-    for (const link of await navigation.getByRole('link').all()) await expect(link).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    await expect(page.locator('header nav')).toBeVisible({ visible: width > 760 });
+    await expect(page.getByRole('link', { name: /Try sample/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Water', exact: true }).click();
+    await expect(page.getByText(/oxygen comes from water!/i)).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath(`landing-${width}.png`),
       fullPage: true,

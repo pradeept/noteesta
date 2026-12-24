@@ -10,3 +10,4 @@ apps/api/.venv
 docs
 *.log
 tools/
+daybook-mocha

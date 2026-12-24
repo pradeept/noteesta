@@ -30,7 +30,7 @@ export const demoThreeDJavaScript = `function buildArtifact(THREE, scene) {
   };
 }`;
 
-const lectureCitation: Citation = {
+export const lectureCitation: Citation = {
   sourceId: 'lecture-04',
   sourceName: 'Lecture 04: Photosynthesis',
   locator: '08:42',
@@ -38,7 +38,7 @@ const lectureCitation: Citation = {
     'The light-dependent reactions take place in the thylakoid membrane. They supply ATP and NADPH to the Calvin cycle.',
 };
 
-const slidesCitation: Citation = {
+export const slidesCitation: Citation = {
   sourceId: 'photosynthesis-slides',
   sourceName: 'Photosynthesis slides.pdf',
   locator: 'page 6',
@@ -53,6 +53,8 @@ const notesCitation: Citation = {
   excerpt:
     'Remember: light reactions happen in the thylakoid; the Calvin cycle happens in the stroma.',
 };
+
+export const oxygenNote = 'The oxygen released comes from **water**, not carbon dioxide.';
 
 export const demoPill: StudyPill = {
   id: 'demo-photosynthesis',
@@ -115,8 +117,7 @@ export const demoPill: StudyPill = {
       {
         id: 'remember',
         title: 'What to remember',
-        markdown:
-          '- The oxygen released comes from **water**, not carbon dioxide.\n- Light-independent does not mean only at night. The Calvin cycle depends on products of the light reactions.\n- G3P is a building block for sugars.',
+        markdown: `- ${oxygenNote}\n- Light-independent does not mean only at night. The Calvin cycle depends on products of the light reactions.\n- G3P is a building block for sugars.`,
         citations: [lectureCitation, notesCitation],
       },
     ],
