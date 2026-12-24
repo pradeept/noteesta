@@ -23,14 +23,17 @@ Click the thumbnail above 👆 to watch the Noteesta intro ✨
 
 A lesson can be spread across a recording, slides, handwritten notes, and a YouTube video. Noteesta brings those sources into a **Study Pill**: a structured explanation you can read, check against its sources, edit, and revisit when studying.
 
-You can self-host the workspace for your own use (without auth) or for your study group! The self-hosting setup is simple and straightforward for more information check [self-hosting](docs/self-hosting.md).
+[Try the interactive sample](https://noteesta.com/app) without an account. Read a photosynthesis lesson, check a citation, choose a preset question in **Ask this Pill**, or practise with flashcards and quizzes. The sample uses bundled materials and keeps progress only for the current visit.
+
+For your own materials, [self-host the workspace](docs/self-hosting.md) for personal use or enable authentication for a study group.
 
 ## Features
 
 | Feature                   | What you can do                                                                                                                  |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | **Source-linked notes**   | Combine documents, images, audio, video files, YouTube videos, and public website pages into notes with references and passages. |
-| **Practice**              | Generate and retake multiple-choice quizzes from saved note topics. Choose flashcards, true/false, and a roadmap at creation.                                             |
+| **Practice**              | Create, resume, and retake quizzes from saved note topics. Choose flashcards, true-or-false questions, and a roadmap at creation. |
+| **Reading preferences**   | Choose a color palette, switch between light and dark mode, and adjust the text size and page background. |
 | **Visual learning**       | Explore flow visuals and optional interactive 3D concept models.                                                                 |
 | **Local models and BYOK** | Generate with Ollama or personal keys for OpenAI, Anthropic, Gemini, Hugging Face, DeepSeek, and Z.ai.                           |
 | **Private workspaces**    | Sign in with email/password or Google; keep each account’s Pills, collections, and sources separate.                             |
@@ -161,9 +164,16 @@ The model menu overrides your default for a new Pill. Each Pill retains its chos
 Missing personal keys fall back to the configured Ollama generation model. Invalid keys, quota errors, provider outages, and unreadable stored credentials return errors instead of silently switching providers. Keep Ollama’s embedding model available with every provider. See [provider configuration](docs/self-hosting.md#provider-keys-and-model-selection) for details.
 
 
-## Local Development Setup
+## Local setup
 
-Check [CONTRIBUTING.MD](CONTRIBUTING.md)
+Follow the [local development guide](CONTRIBUTING.md#local-setup-development) to run the apps from source.
+
+## Documentation
+
+- [Using Study Pills, practice activities, and Ask](docs/use-cases.md)
+- [Editing notes, autosave, and version history](docs/note-editing.md)
+- [Grove design guide](DESIGN.md)
+- [Self-hosting, API, and architecture guides](docs/README.md)
 
 ## Troubleshooting
 
@@ -174,7 +184,7 @@ Check [CONTRIBUTING.MD](CONTRIBUTING.md)
 | Models unavailable          | Expand **Unavailable models** below the picker and check the model tags in the Ollama instance used by your [setup](docs/self-hosting.md#ollama-connectivity). |
 | Noteesta can’t reach Ollama | [Debug host Ollama on Linux](docs/self-hosting.md#debug-host-ollama-on-linux).                                                                                 |
 | Pill stays queued           | Confirm the Celery worker is running and can reach Redis, MongoDB, storage, and Ollama.                                                                        |
-| No verification email       | The default `local` adapter writes JSON previews. Check the host folder or API container described [above](#create-an-account).                                |
+| No verification email       | The default `local` adapter writes JSON previews. Check the host folder or API container described in [account setup](CONTRIBUTING.md#create-an-account). |
 | Chat cannot find sources    | Check the Atlas vector index name, readiness, 768 dimensions, and both filter fields.                                                                          |
 | BYOK is unavailable         | Set the same persistent encryption key for API and worker, restart them, and add your personal key in Settings.                                                |
 

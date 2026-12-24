@@ -1,6 +1,6 @@
 # Noteesta — Hackathon Plan
 
-This is the original product proposal, retained for design context. It includes planned behavior that is not implemented, such as selecting existing library files and analyzing video frames. Use the [README](README.md), [backend guide](docs/backend.md), and [current architecture](docs/system-architecture.md) for setup and implemented behavior. The current frontend uses Radix UI, and generation supports several providers with a separate optional 3D path.
+This is the original product proposal, retained for design context. It includes planned behavior that is not implemented, such as selecting existing library files and analyzing video frames. Use the [README](../README.md), [backend guide](backend.md), and [current architecture](system-architecture.md) for setup and implemented behavior. See the [UI design guide](../DESIGN.md) for the current Grove workspace.
 
 ## Product vision
 
