@@ -1,5 +1,6 @@
 # Noteesta design and architecture
 
+- [UI design guide: Grove workspace, typography, motion and review](../DESIGN.md)
 - [Setup, commands, and current limits](../README.md)
 - [Self-hosting, MongoDB vector index, and deployment settings](self-hosting.md)
 - [Backend domain layout, API routes, and verification](backend.md)

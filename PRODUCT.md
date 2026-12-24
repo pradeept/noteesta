@@ -14,7 +14,7 @@ Build an open-source alternative to Turbo AI and Google NotebookLM, with self-ho
 
 ## Brand personality
 
-Calm, intuitive, friendly. Notes are the center of the experience. Turbo.ai and Notion inform the reading experience. The current frontend follows the Grove prototype's layout and color direction; Geist is an alternative prototype rather than the adopted design system.
+Calm, intuitive, friendly. Notes are the center of the experience. The workspace with Grove selected sets the visual direction for the entire product, including the public site and demo. Pair its forest greens with Daybook typography, notebook details and lightweight spring interactions. Follow the [UI design guide](DESIGN.md) for implementation and review.
 
 ## Anti-references
 

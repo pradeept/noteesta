@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { DropdownMenu } from 'radix-ui';
+import { GearSixIcon, UserCircleIcon } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 import { useSession } from '@/components/app-providers';
 import { useOptionalNotesGuard } from '@/components/notes-save-guard';
@@ -28,15 +29,21 @@ export function UserMenu() {
   }
   if (authEnabled === false)
     return (
-      <Link className="quiet-button" href="/settings">
-        Settings
+      <Link className="quiet-button account-trigger" href="/settings" aria-label="Settings">
+        <GearSixIcon size={20} aria-hidden="true" />
+        <span>Settings</span>
       </Link>
     );
   return (
     <>
       <DropdownMenu.Root>
-        <DropdownMenu.Trigger className="quiet-button" disabled={busy} aria-label="Account menu">
-          {user.displayName}
+        <DropdownMenu.Trigger
+          className="quiet-button account-trigger"
+          disabled={busy}
+          aria-label="Account menu"
+        >
+          <UserCircleIcon size={20} aria-hidden="true" />
+          <span>{user.displayName}</span>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content className="account-menu" sideOffset={8} align="end">

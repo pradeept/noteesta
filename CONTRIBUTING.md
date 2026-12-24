@@ -1,4 +1,8 @@
 
+## Frontend design
+
+For UI changes, follow the [product principles](PRODUCT.md) and [UI design guide](DESIGN.md). Compare your changes with the Grove workspace and include desktop and mobile screenshots for visual review.
+
 ## Local setup (development)
 
 Install **Git**, **Node.js 24**, **pnpm 11.8.0**, **Python 3.11+**, and **[uv](https://docs.astral.sh/uv/getting-started/installation/)**. Set up [MongoDB Atlas](docs/self-hosting.md#atlas-vector-search) and [pull the models into host Ollama](#use-ollama-running-on-your-host).

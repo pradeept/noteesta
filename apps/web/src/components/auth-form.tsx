@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
+import { ArrowRightIcon, ArrowUpRightIcon, GoogleLogoIcon } from '@phosphor-icons/react';
 import { Brand } from '@/components/brand';
 import { useSession } from '@/components/app-providers';
 import { rememberAuthMethod, useLastAuthMethod } from '@/lib/auth-preference';
@@ -16,9 +17,17 @@ export type AuthMode =
   | 'verify-google-email'
   | 'forgot-password'
   | 'reset-password';
-const headings: Record<AuthMode, string> = {
-  login: 'Welcome back.',
-  register: 'Make room for learning.',
+const headings: Record<AuthMode, React.ReactNode> = {
+  login: (
+    <>
+      Welcome <em>back.</em>
+    </>
+  ),
+  register: (
+    <>
+      Make room for <em>learning.</em>
+    </>
+  ),
   'verify-email': 'Verify your email.',
   'verify-google-email': 'Confirm your Google sign-in.',
   'forgot-password': 'Let’s get you back in.',
@@ -49,6 +58,7 @@ export function AuthForm({
   );
   const [needsVerification, setNeedsVerification] = useState(false);
   const destination = safeReturnPath(returnTo ?? null);
+  const missingResetLink = mode === 'reset-password' && !token;
   useEffect(() => {
     if (user && (mode === 'login' || mode === 'register')) router.replace(destination);
   }, [user, mode, destination, router]);
@@ -59,6 +69,7 @@ export function AuthForm({
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || missingResetLink) return;
     setBusy(true);
     setError('');
     setNeedsVerification(false);
@@ -107,7 +118,7 @@ export function AuthForm({
     mode === 'forgot-password' ||
     (mode === 'verify-email' && !token);
   const hasPassword =
-    mode === 'login' || mode === 'reset-password' || (mode === 'verify-email' && Boolean(token));
+    mode === 'login' || ((mode === 'reset-password' || mode === 'verify-email') && Boolean(token));
   const awaitingGoogleEmail = mode === 'verify-google-email' && !token;
   const completedAction =
     mode === 'reset-password' ||
@@ -117,17 +128,21 @@ export function AuthForm({
     <div className="auth-page">
       <header className="auth-header">
         <Brand href="/" />
-        <Link href="/app">Explore an example</Link>
+        <a href="https://noteesta.com/app">
+          Explore an example <ArrowUpRightIcon aria-hidden="true" />
+        </a>
       </header>
-      <main className="auth-content">
-        <h1>
-          {awaitingGoogleEmail
-            ? 'Check your inbox.'
-            : done
-              ? completedAction
-                ? 'You’re all set.'
-                : 'Check your inbox.'
-              : headings[mode]}
+      <main className="auth-content" data-complete={done || awaitingGoogleEmail}>
+        <h1 aria-live="polite">
+          {missingResetLink
+            ? 'This reset link is incomplete.'
+            : awaitingGoogleEmail
+              ? 'Check your inbox.'
+              : done
+                ? completedAction
+                  ? 'You’re all set.'
+                  : 'Check your inbox.'
+                : headings[mode]}
         </h1>
         <p>
           {awaitingGoogleEmail
@@ -150,7 +165,9 @@ export function AuthForm({
                       ? 'Confirm this Google sign-in only if you started it in this browser. Your existing password will stay the same.'
                       : mode === 'forgot-password'
                         ? 'We’ll email you a link to choose a new password.'
-                        : 'Use at least 12 characters. Your other sessions will be signed out.'}
+                        : missingResetLink
+                          ? 'Open the full link in your email or request a new one.'
+                          : 'Your other sessions will be signed out.'}
         </p>
         {!done && !awaitingGoogleEmail && (
           <form onSubmit={submit} className="auth-form" aria-busy={busy}>
@@ -208,11 +225,10 @@ export function AuthForm({
               </p>
             )}
             {needsVerification && <Link href="/verify-email">Send another verification email</Link>}
-            {mode === 'reset-password' && !token ? (
-              <p role="alert">
-                This link is missing its reset token.{' '}
-                <Link href="/forgot-password">Request a new link</Link>.
-              </p>
+            {missingResetLink ? (
+              <Link className="primary-button" href="/forgot-password">
+                Request a new link
+              </Link>
             ) : (
               <button
                 type="submit"
@@ -237,6 +253,7 @@ export function AuthForm({
                           : mode === 'verify-google-email'
                             ? 'Confirm Google sign-in'
                             : 'Send email'}
+                {!busy && <ArrowRightIcon aria-hidden="true" weight="bold" />}
                 {mode === 'login' && lastAuthMethod === 'password' && (
                   <span id="last-used-password" className="auth-last-used" aria-hidden="true">
                     Last Used
@@ -255,7 +272,7 @@ export function AuthForm({
               href={googleSignInUrl}
               aria-describedby={lastAuthMethod === 'google' ? 'last-used-google' : undefined}
             >
-              Continue with Google
+              <GoogleLogoIcon weight="bold" aria-hidden="true" /> Continue with Google
               {lastAuthMethod === 'google' && (
                 <span id="last-used-google" className="auth-last-used" aria-hidden="true">
                   Last Used
@@ -278,7 +295,7 @@ export function AuthForm({
             href={googleSignInUrl}
             aria-describedby={lastAuthMethod === 'google' ? 'last-used-google' : undefined}
           >
-            Continue with Google
+            <GoogleLogoIcon weight="bold" aria-hidden="true" /> Continue with Google
             {lastAuthMethod === 'google' && (
               <span id="last-used-google" className="auth-last-used" aria-hidden="true">
                 Last Used

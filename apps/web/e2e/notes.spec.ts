@@ -276,6 +276,37 @@ test('recovers a generation after its worker stops responding', async ({ page })
   expect(calls).toEqual(['retry', 'stop', 'retry']);
 });
 
+test('dashboard and reader share the palette without resetting reading preferences', async ({
+  page,
+}) => {
+  await noteWorkspace(page);
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-palette', 'mocha');
+  const theme = page.getByRole('button', { name: 'Choose dashboard color theme' });
+  const option = (name: string) => page.getByRole('menuitemradio', { name });
+  await page.goto('/');
+  await theme.click();
+  await expect(option('Mocha')).toBeChecked();
+  await option('Ocean').click();
+  await page.goto('/pills/pill-1');
+  await expect(root).toHaveAttribute('data-palette', 'ocean');
+  await page.getByRole('button', { name: 'Reading settings' }).click();
+  await page.getByRole('radio', { name: 'Warm paper' }).click();
+  await page.getByRole('button', { name: /Light appearance/ }).click();
+  await page.keyboard.press('Escape');
+  await theme.click();
+  await expect(option('Ocean')).toBeChecked();
+  await option('Grove').click();
+  await page.reload();
+  await expect(root).toHaveAttribute('data-palette', 'grove');
+  await theme.click();
+  await expect(option('Grove')).toBeChecked();
+  await option('Mocha').click();
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+  await expect(root).toHaveAttribute('data-reader-background', 'paper');
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(33, 28, 25)');
+});
+
 async function noteWorkspace(page: Page, extraSources: Source[] = []) {
   const citation = {
     sourceId: 'source-1',

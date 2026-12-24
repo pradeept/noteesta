@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
-import { Dialog, DropdownMenu, RadioGroup, Slider } from 'radix-ui';
+import { useState, type ReactElement } from 'react';
+import { Dialog, DropdownMenu, RadioGroup, Slider, Tooltip } from 'radix-ui';
+import { defaultPalette, palettes, saveAppearance } from '@/lib/appearance';
 import {
   CheckIcon,
   GearSixIcon,
@@ -11,20 +12,25 @@ import {
   XIcon,
 } from '@phosphor-icons/react';
 
-const palettes = [
-  { id: 'grove', label: 'Grove' },
-  { id: 'fern', label: 'Fern' },
-  { id: 'clay', label: 'Clay' },
-  { id: 'ocean', label: 'Ocean' },
-] as const;
+export function ControlTip({ label, children }: { label: string; children: ReactElement }) {
+  return (
+    <Tooltip.Root>
+      <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content className="control-tip" sideOffset={6}>
+          {label}
+        </Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip.Root>
+  );
+}
 
-export function ThemePicker({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (palette: string) => void;
-}) {
+export function ThemePicker() {
+  const [value, setValue] = useState(() =>
+    typeof document === 'undefined'
+      ? defaultPalette
+      : (document.documentElement.dataset.palette ?? defaultPalette),
+  );
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
@@ -39,17 +45,23 @@ export function ThemePicker({
       <DropdownMenu.Portal>
         <DropdownMenu.Content className="menu-content palette-menu" sideOffset={7} align="end">
           <DropdownMenu.Label className="menu-label">Dashboard colors</DropdownMenu.Label>
-          {palettes.map((palette) => (
-            <DropdownMenu.Item
-              key={palette.id}
-              className="menu-item"
-              onSelect={() => onChange(palette.id)}
-            >
-              <i className={`palette-swatch palette-${palette.id}`} aria-hidden="true" />
-              {palette.label}
-              {value === palette.id ? <CheckIcon size={16} className="menu-check" /> : null}
-            </DropdownMenu.Item>
-          ))}
+          <DropdownMenu.RadioGroup
+            value={value}
+            onValueChange={(next) => {
+              saveAppearance('palette', next);
+              setValue(next);
+            }}
+          >
+            {palettes.map((palette) => (
+              <DropdownMenu.RadioItem key={palette} className="menu-item" value={palette}>
+                <i className={`palette-swatch palette-${palette}`} aria-hidden="true" />
+                {palette[0].toUpperCase() + palette.slice(1)}
+                <DropdownMenu.ItemIndicator className="menu-check">
+                  <CheckIcon size={16} />
+                </DropdownMenu.ItemIndicator>
+              </DropdownMenu.RadioItem>
+            ))}
+          </DropdownMenu.RadioGroup>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
@@ -78,8 +90,7 @@ export function ReadingSettingsDialog({
   function toggleTheme() {
     const next = !dark;
     setDark(next);
-    document.documentElement.dataset.theme = next ? 'dark' : 'light';
-    localStorage.setItem('noteesta-theme', next ? 'dark' : 'light');
+    saveAppearance('theme', next ? 'dark' : 'light');
   }
 
   return (
