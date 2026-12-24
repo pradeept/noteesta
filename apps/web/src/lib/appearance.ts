@@ -1,5 +1,5 @@
-export const palettes = ['mocha', 'grove', 'fern', 'clay', 'ocean'] as const;
-export const defaultPalette = palettes[0];
+export const palettes = ['grove', 'mocha', 'fern', 'clay', 'ocean'] as const;
+export const defaultPalette = 'grove';
 
 export function saveAppearance(key: 'palette' | 'theme' | 'readerBackground', value: string) {
   document.documentElement.dataset[key] = value;

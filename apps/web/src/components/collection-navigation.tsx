@@ -3,7 +3,7 @@
 import { toast } from 'sonner';
 import { useWorkspaceMutations } from '@/lib/queries';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { AlertDialog, Dialog, DropdownMenu, RadioGroup } from 'radix-ui';
 import {
   ArrowBendUpRightIcon,
@@ -51,10 +51,6 @@ export function CollectionNavigation({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [expanded, setExpanded] = useState<string | null>('all');
   const [selecting, setSelecting] = useState(false);
-  const [editor, setEditor] = useState<{ open: boolean; collection?: Collection }>({ open: false });
-  const [deleting, setDeleting] = useState<Collection | null>(null);
-  const [deleteError, setDeleteError] = useState('');
-  const [deletePending, setDeletePending] = useState(false);
   const [moving, setMoving] = useState(false);
   const [bulkError, setBulkError] = useState('');
   const visiblePills = useMemo(
@@ -168,34 +164,15 @@ export function CollectionNavigation({
           <span>
             {selectedIds.length ? `${selectedIds.length} selected` : 'Choose Study Pills'}
           </span>
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={moving || !selectedIds.length}
-              >
-                <ArrowBendUpRightIcon size={16} /> Move to
-              </button>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content className="menu-content" sideOffset={5} align="start">
-                <DropdownMenu.Item className="menu-item" onSelect={() => void moveTo(null)}>
-                  No collection
-                </DropdownMenu.Item>
-                {collections.map((collection) => (
-                  <DropdownMenu.Item
-                    className="menu-item"
-                    key={collection.id}
-                    onSelect={() => void moveTo(collection.id)}
-                  >
-                    <i className={`collection-dot color-${collection.color}`} aria-hidden="true" />
-                    {collection.name}
-                  </DropdownMenu.Item>
-                ))}
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
+          <MoveMenu collections={collections} onMove={moveTo}>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={moving || !selectedIds.length}
+            >
+              <ArrowBendUpRightIcon size={16} /> Move to
+            </button>
+          </MoveMenu>
           <button
             type="button"
             className="icon-button"
@@ -228,13 +205,114 @@ export function CollectionNavigation({
         <CaretDownIcon className="library-caret" size={13} />
       </button>
       {expanded === 'all' ? pillList : null}
+      <CollectionList
+        pills={pills}
+        collections={collections}
+        expanded={expanded}
+        setExpanded={setExpanded}
+        onCollectionCreated={onCollectionCreated}
+        onCollectionUpdated={onCollectionUpdated}
+        onCollectionDeleted={onCollectionDeleted}
+        renderPills={() => pillList}
+      />
+    </>
+  );
+}
+
+export function MoveMenu({
+  collections,
+  onMove,
+  children,
+}: {
+  collections: Collection[];
+  onMove: (id: string | null) => Promise<void>;
+  children: ReactNode;
+}) {
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>{children}</DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          className="menu-content"
+          sideOffset={5}
+          align="start"
+          collisionPadding={12}
+        >
+          <DropdownMenu.Label className="menu-label">Move to</DropdownMenu.Label>
+          <DropdownMenu.Item className="menu-item" onSelect={() => void onMove(null)}>
+            No collection
+          </DropdownMenu.Item>
+          {collections.map((collection) => (
+            <DropdownMenu.Item
+              className="menu-item"
+              key={collection.id}
+              onSelect={() => void onMove(collection.id)}
+            >
+              <i className={`collection-dot color-${collection.color}`} aria-hidden="true" />
+              {collection.name}
+            </DropdownMenu.Item>
+          ))}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
+export function CollectionList({
+  pills,
+  collections,
+  expanded,
+  setExpanded,
+  onCollectionCreated,
+  onCollectionUpdated,
+  onCollectionDeleted,
+  renderPills,
+  heading,
+}: {
+  pills: StudyPill[];
+  collections: Collection[];
+  expanded: string | null;
+  setExpanded: (id: string | null) => void;
+  onCollectionCreated?: (collection: Collection) => void;
+  onCollectionUpdated?: (collection: Collection) => void;
+  onCollectionDeleted: (id: string) => Promise<void>;
+  renderPills: (items: StudyPill[]) => ReactNode;
+  heading?: ReactNode;
+}) {
+  const [editor, setEditor] = useState<{ open: boolean; collection?: Collection }>({ open: false });
+  const [deleting, setDeleting] = useState<Collection | null>(null);
+  const [deleteError, setDeleteError] = useState('');
+  const [deletePending, setDeletePending] = useState(false);
+  const createButton = useRef<HTMLButtonElement>(null);
+  const optionsButton = useRef<HTMLButtonElement | null>(null);
+  function restoreFocus(event: Event) {
+    event.preventDefault();
+    if (optionsButton.current?.isConnected) optionsButton.current.focus();
+    else createButton.current?.focus();
+  }
+  const grouped = useMemo(() => {
+    const groups = new Map<string, StudyPill[]>();
+    for (const pill of pills) {
+      if (!pill.collectionId) continue;
+      const group = groups.get(pill.collectionId);
+      if (group) group.push(pill);
+      else groups.set(pill.collectionId, [pill]);
+    }
+    return groups;
+  }, [pills]);
+  return (
+    <>
       <div className="collection-heading">
-        <span>Collections</span>
+        {heading ?? <span>Collections</span>}
         <button
           type="button"
           className="icon-button min-w-[32px] min-h-[32px] rounded-[8px]"
           aria-label="Create collection"
-          onClick={() => setEditor({ open: true })}
+          ref={createButton}
+          onClick={() => {
+            optionsButton.current = null;
+            setEditor({ open: true });
+          }}
         >
           <FolderPlusIcon size={17} />
         </button>
@@ -246,15 +324,13 @@ export function CollectionNavigation({
               type="button"
               className={`library-filter ${expanded === collection.id ? 'active' : ''}`}
               aria-expanded={expanded === collection.id}
-              aria-controls="library-pill-list"
-              onClick={() =>
-                setExpanded((current) => (current === collection.id ? null : collection.id))
-              }
+              aria-controls={expanded === collection.id ? 'library-pill-list' : undefined}
+              onClick={() => setExpanded(expanded === collection.id ? null : collection.id)}
             >
               <i className={`collection-dot color-${collection.color}`} aria-hidden="true" />
               <FolderIcon size={17} weight="duotone" />
               <span>{collection.name}</span>
-              <small>{pills.filter((pill) => pill.collectionId === collection.id).length}</small>
+              <small>{grouped.get(collection.id)?.length ?? 0}</small>
               <CaretDownIcon className="library-caret" size={13} />
             </button>
             <DropdownMenu.Root>
@@ -262,6 +338,12 @@ export function CollectionNavigation({
                 <button
                   type="button"
                   className="icon-button collection-menu-trigger"
+                  onPointerDown={(event) => {
+                    optionsButton.current = event.currentTarget;
+                  }}
+                  onFocus={(event) => {
+                    optionsButton.current = event.currentTarget;
+                  }}
                   aria-label={`Options for ${collection.name}`}
                 >
                   <DotsThreeIcon size={18} />
@@ -278,7 +360,10 @@ export function CollectionNavigation({
                   <DropdownMenu.Separator className="menu-separator" />
                   <DropdownMenu.Item
                     className="menu-item danger-item"
-                    onSelect={() => setDeleting(collection)}
+                    onSelect={() => {
+                      setDeleteError('');
+                      setDeleting(collection);
+                    }}
                   >
                     <XIcon size={16} /> Delete collection
                   </DropdownMenu.Item>
@@ -286,7 +371,7 @@ export function CollectionNavigation({
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
           </div>
-          {expanded === collection.id ? pillList : null}
+          {expanded === collection.id ? renderPills(grouped.get(collection.id) ?? []) : null}
         </div>
       ))}
 
@@ -294,14 +379,15 @@ export function CollectionNavigation({
         key={`${editor.open}-${editor.collection?.id ?? 'new'}`}
         open={editor.open}
         collection={editor.collection}
+        onCloseAutoFocus={restoreFocus}
         onClose={() => setEditor({ open: false })}
         onCreated={(collection) => {
-          onCollectionCreated(collection);
+          onCollectionCreated?.(collection);
           setEditor({ open: false });
           setExpanded(collection.id);
         }}
         onUpdated={(collection) => {
-          onCollectionUpdated(collection);
+          onCollectionUpdated?.(collection);
           setEditor({ open: false });
         }}
       />
@@ -311,7 +397,10 @@ export function CollectionNavigation({
       >
         <AlertDialog.Portal>
           <AlertDialog.Overlay className="dialog-overlay" />
-          <AlertDialog.Content className="radix-dialog-content collection-confirm">
+          <AlertDialog.Content
+            className="radix-dialog-content collection-confirm"
+            onCloseAutoFocus={restoreFocus}
+          >
             <AlertDialog.Title className="radix-dialog-title">Delete collection?</AlertDialog.Title>
             <AlertDialog.Description className="radix-dialog-description">
               Study Pills in {deleting?.name} will stay in your library without a collection.
@@ -332,6 +421,7 @@ export function CollectionNavigation({
                   setDeleteError('');
                   try {
                     await onCollectionDeleted(deleting.id);
+                    if (expanded === deleting.id) setExpanded(null);
                     setDeleting(null);
                   } catch (cause) {
                     setDeleteError(
@@ -360,12 +450,14 @@ export function CollectionNavigation({
 function CollectionEditor({
   open,
   collection,
+  onCloseAutoFocus,
   onClose,
   onCreated,
   onUpdated,
 }: {
   open: boolean;
   collection?: Collection;
+  onCloseAutoFocus: (event: Event) => void;
   onClose: () => void;
   onCreated: (collection: Collection) => void;
   onUpdated: (collection: Collection) => void;
@@ -398,7 +490,10 @@ function CollectionEditor({
     <Dialog.Root open={open} onOpenChange={(value) => !value && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" />
-        <Dialog.Content className="radix-dialog-content collection-editor">
+        <Dialog.Content
+          className="radix-dialog-content collection-editor"
+          onCloseAutoFocus={onCloseAutoFocus}
+        >
           <Dialog.Title className="radix-dialog-title">
             {collection ? 'Edit collection' : 'Create a collection'}
           </Dialog.Title>
@@ -419,6 +514,7 @@ function CollectionEditor({
             <fieldset className="collection-color-picker">
               <legend>Color</legend>
               <RadioGroup.Root
+                aria-label="Collection color"
                 value={color}
                 onValueChange={(value) => setColor(value as CollectionColor)}
               >

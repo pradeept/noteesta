@@ -13,7 +13,7 @@ test('sign-in works with storage blocked and motion reduced', async ({ page }) =
   );
   await page.goto('/login');
   await expect(page.locator('html')).toHaveJSProperty('scrollWidth', 320);
-  await expect(page.locator('html')).toHaveAttribute('data-palette', 'mocha');
+  await expect(page.locator('html')).toHaveAttribute('data-palette', 'grove');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.getByLabel('Email', { exact: true }).fill('student-1@example.com');
   await page.getByLabel('Password', { exact: true }).fill('correct-password');

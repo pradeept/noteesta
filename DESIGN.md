@@ -20,7 +20,7 @@
 
 ## Rollout and review
 
-Grove is the intended fresh-profile default. At the PR 3 handoff, [appearance initialization](apps/web/src/lib/appearance.ts) still defaults to Mocha. When switching it, align the server fallback, pre-hydration script and tests. Preserve explicit Grove, Mocha, Fern, Clay and Ocean choices, `noteesta-theme` and `noteesta-reader-background`.
+[Appearance initialization](apps/web/src/lib/appearance.ts) defaults to Grove for fresh profiles and blocked storage. Keep the server fallback, pre-hydration script and tests aligned. Preserve explicit Grove, Mocha, Fern, Clay and Ocean choices, `noteesta-theme` and `noteesta-reader-background`.
 
 Apply this direction to the dashboard and settings (PR 4), reader and editor (PR 5), and practice materials (PR 6). Bring the landing page and public demo into alignment in PR 7. Until then, use the public pages for interaction references, not palette decisions.
 

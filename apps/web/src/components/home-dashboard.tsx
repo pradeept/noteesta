@@ -21,14 +21,17 @@ import { useRouter } from 'next/navigation';
 import {
   ArrowRightIcon,
   BookOpenTextIcon,
-  CaretDownIcon,
+  FolderPlusIcon,
+  BookmarkSimpleIcon,
+  MagnifyingGlassIcon,
   FilesIcon,
   FolderIcon,
   FolderOpenIcon,
   PlusIcon,
-  SparkleIcon,
+  WarningCircleIcon,
 } from '@phosphor-icons/react';
 import { Brand } from '@/components/brand';
+import { CollectionList, MoveMenu } from '@/components/collection-navigation';
 import { CreatePillDialog } from '@/components/create-pill-dialog';
 import { FileLibraryDialog } from '@/components/file-library-dialog';
 import { ThemePicker } from '@/components/appearance-controls';
@@ -71,6 +74,7 @@ export function HomeDashboard() {
   const [createOpen, setCreateOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [expandedCollection, setExpandedCollection] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
 
   async function chooseGeneration(value: string) {
     const option = generationOptions.find((item) => `${item.provider}:${item.model}` === value);
@@ -101,15 +105,13 @@ export function HomeDashboard() {
 
   async function handleCreate(input: CreatePillInput) {
     if (savingGeneration) throw new Error('Wait for your model selection to finish saving.');
-    const selected = generationOptions.find(
-      (option) => `${option.provider}:${option.model}` === generationValue,
-    );
-    if (!selected?.available) throw new Error(selected?.reason ?? 'Choose an available model.');
+    if (!defaultOption?.available)
+      throw new Error(defaultOption?.reason ?? 'Choose an available model.');
     const pill = await mutations.create.mutateAsync({
       ...input,
       generation: {
-        provider: selected.provider,
-        model: selected.model,
+        provider: defaultOption.provider,
+        model: defaultOption.model,
       },
     });
     if (pill.error) toast.error(pill.error);
@@ -118,13 +120,31 @@ export function HomeDashboard() {
     router.push(`/pills/${pill.id}`);
   }
 
-  const displayPills = pills;
-  const processingCount = pills.filter((pill) =>
-    ['queued', 'processing'].includes(pill.status),
+  const collectionNames = new Map(collections.map(({ id, name }) => [id, name]));
+  const term = search.trim().toLowerCase();
+  const displayPills = term
+    ? pills.filter((pill) =>
+        [pill.title, pill.subject, ...pill.tags].some((text) => text.toLowerCase().includes(term)),
+      )
+    : pills;
+  const empty = !loading && !pillsQuery.error && !pills.length;
+  const canCreate =
+    defaultOption?.available &&
+    !settingsQuery.isPending &&
+    !settingsQuery.isError &&
+    !savingGeneration;
+  const processingCount = pills.filter(
+    (pill) => !pill.generationInterrupted && ['queued', 'processing'].includes(pill.status),
   ).length;
-  const chosenGeneration = generationOptions.find(
-    (option) => `${option.provider}:${option.model}` === generationValue,
-  );
+  async function movePill(pill: StudyPill, collectionId: string | null) {
+    if ((pill.collectionId ?? null) === collectionId) return;
+    try {
+      await mutations.move.mutateAsync({ ids: [pill.id], collectionId });
+      toast.success(collectionId ? 'Study Pill moved.' : 'Study Pill removed from collection.');
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Study Pill could not be moved.');
+    }
+  }
 
   return (
     <div className="home-dashboard">
@@ -148,12 +168,7 @@ export function HomeDashboard() {
             type="button"
             className="primary-button"
             aria-label="New Study Pill"
-            disabled={
-              !chosenGeneration?.available ||
-              settingsQuery.isPending ||
-              settingsQuery.isError ||
-              savingGeneration
-            }
+            disabled={!canCreate}
             onClick={() => setCreateOpen(true)}
           >
             <PlusIcon size={17} weight="bold" /> <span>New Study Pill</span>
@@ -164,11 +179,34 @@ export function HomeDashboard() {
       <main id="dashboard-content" className="home-content">
         <section className="home-welcome">
           <div>
-            <p className="home-eyebrow">
-              <SparkleIcon size={16} weight="duotone" /> Your study space
-            </p>
-            <h1>Welcome back.</h1>
-            <p>Pick up a lesson, organize your Study Pills, or bring in something new.</p>
+            <h1>
+              {empty ? (
+                <>
+                  What are you <em>studying?</em>
+                </>
+              ) : (
+                <>
+                  My <em>Study Pills</em>
+                </>
+              )}
+            </h1>
+            {empty ? <p>Start with a recording, slides or a page of notes.</p> : null}
+            <div className="home-stats" aria-label="Your library at a glance">
+              <span>
+                <BookOpenTextIcon weight="duotone" />
+                {loading ? '…' : pills.length} {pills.length === 1 ? 'Study Pill' : 'Study Pills'}
+              </span>
+              <span>
+                <FolderIcon weight="duotone" />
+                {collectionsQuery.isPending ? '…' : collections.length}{' '}
+                {collections.length === 1 ? 'collection' : 'collections'}
+              </span>
+              <span>
+                <FilesIcon weight="duotone" />
+                {libraryQuery.isPending ? '…' : sources.length}{' '}
+                {sources.length === 1 ? 'source' : 'sources'}
+              </span>
+            </div>
           </div>
           <div className="home-generation-control">
             <label htmlFor="home-generation-model">
@@ -186,6 +224,11 @@ export function HomeDashboard() {
                 aria-describedby="home-generation-help"
                 onChange={(event) => void chooseGeneration(event.target.value)}
               >
+                {!generationOptions.length ? (
+                  <option value="">
+                    {modelsQuery.isPending ? 'Loading models…' : 'No models available'}
+                  </option>
+                ) : null}
                 {providerOrder.map((provider) => (
                   <optgroup key={provider} label={providerLabels[provider]}>
                     {generationOptions
@@ -209,8 +252,10 @@ export function HomeDashboard() {
             </label>
             <p id="home-generation-help" role={generationAlert ? 'alert' : 'status'}>
               {generationAlert ||
-                (savingGeneration ? 'Saving your model…' : chosenGeneration?.reason) ||
-                'Automatically saved as your default for new Study Pills.'}
+                (savingGeneration ? 'Saving your model…' : defaultOption?.reason) ||
+                (!generationOptions.length && !modelsQuery.isPending
+                  ? 'Check your model setup to create a Study Pill.'
+                  : 'Automatically saved as your default for new Study Pills.')}
             </p>
             <Link href="/settings">Manage models and API keys</Link>
             {generationOptions.some((option) => !option.available) ? (
@@ -236,117 +281,137 @@ export function HomeDashboard() {
           </p>
         ) : null}
 
-        <div className="home-stats" aria-label="Your library at a glance">
-          <div>
-            <BookOpenTextIcon size={22} weight="duotone" />
-            <strong>{pills.length}</strong>
-            <span>Study Pills</span>
-          </div>
-          <div>
-            <FolderIcon size={22} weight="duotone" />
-            <strong>{collections.length}</strong>
-            <span>Collections</span>
-          </div>
-          <div>
-            <FilesIcon size={22} weight="duotone" />
-            <strong>{sources.length}</strong>
-            <span>Sources</span>
-          </div>
-          {processingCount ? (
-            <p>
-              {processingCount} {processingCount === 1 ? 'Pill is' : 'Pills are'} being prepared.
-            </p>
-          ) : null}
-        </div>
-
         <div className="home-grid">
           <section className="home-pills" aria-labelledby="home-pills-title">
             <div className="home-section-heading">
-              <div>
-                <p className="home-eyebrow">Your learning</p>
-                <h2 id="home-pills-title">All Study Pills</h2>
-              </div>
-              <span>{displayPills.length} total</span>
+              <h2 id="home-pills-title">Your library</h2>
+              {pills.length || search ? (
+                <div className="library-search">
+                  <MagnifyingGlassIcon aria-hidden="true" />
+                  <input
+                    type="search"
+                    aria-label="Search Study Pills"
+                    placeholder="Title, subject or tag"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                  />
+                </div>
+              ) : null}
             </div>
-            {loading ? <p className="home-placeholder">Opening your library…</p> : null}
-            {!loading && !displayPills.length ? (
+            {processingCount ? (
+              <p className="home-working" role="status">
+                {processingCount} {processingCount === 1 ? 'Pill is' : 'Pills are'} being prepared.
+              </p>
+            ) : null}
+            {loading ? (
+              <p className="home-placeholder" role="status">
+                Opening your library…
+              </p>
+            ) : null}
+            {empty ? (
               <div className="home-placeholder">
+                <BookOpenTextIcon size={48} weight="duotone" aria-hidden="true" />
+                <h3>Your first Study Pill</h3>
                 <p>
-                  No Study Pills yet. Use New Study Pill in the navbar to add your first source.
+                  Combine files and links to make notes with citations, then choose how to practice.
                 </p>
+                {canCreate ||
+                savingGeneration ||
+                settingsQuery.isPending ||
+                modelsQuery.isPending ? (
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    disabled={!canCreate}
+                    onClick={() => setCreateOpen(true)}
+                  >
+                    Add your sources <ArrowRightIcon />
+                  </button>
+                ) : (
+                  <Link href="/settings">Check model settings</Link>
+                )}
               </div>
             ) : null}
+            {!displayPills.length && term && pills.length ? (
+              <p className="home-placeholder" role="status">
+                No matching Study Pills.{' '}
+                <button type="button" className="quiet-button" onClick={() => setSearch('')}>
+                  Clear search
+                </button>
+              </p>
+            ) : null}
             <div className="home-pill-list">
-              {displayPills.map((pill) => (
-                <PillCard key={pill.id} pill={pill} />
-              ))}
+              {displayPills.map((pill) => {
+                const collectionName = pill.collectionId
+                  ? collectionNames.get(pill.collectionId)
+                  : undefined;
+                return (
+                  <div className="home-pill-row" key={pill.id}>
+                    <PillCard pill={pill} collectionName={collectionName} />
+                    {collections.length && !pill.isDemo ? (
+                      <MoveMenu collections={collections} onMove={(id) => movePill(pill, id)}>
+                        <button
+                          type="button"
+                          className="icon-button"
+                          disabled={mutations.move.isPending}
+                          title="Move to collection"
+                          aria-label={`Move ${pill.title} to collection`}
+                        >
+                          <FolderPlusIcon size={20} />
+                        </button>
+                      </MoveMenu>
+                    ) : null}
+                  </div>
+                );
+              })}
             </div>
           </section>
 
           <div className="home-side">
             <section className="home-panel" aria-labelledby="home-collections-title">
-              <div className="home-section-heading">
-                <div>
-                  <p className="home-eyebrow">Keep things together</p>
-                  <h2 id="home-collections-title">Collections</h2>
-                </div>
-                <FolderIcon size={21} weight="duotone" />
-              </div>
-              {loading ? <p className="home-panel-empty">Loading collections…</p> : null}
-              {!loading && !collections.length ? (
+              <CollectionList
+                pills={pills}
+                collections={collections}
+                expanded={expandedCollection}
+                setExpanded={setExpandedCollection}
+                heading={<h2 id="home-collections-title">Collections</h2>}
+                onCollectionDeleted={async (id) => {
+                  await mutations.removeCollection.mutateAsync(id);
+                  toast.success('Collection deleted. Its Study Pills remain in your library.');
+                }}
+                renderPills={(contained) => (
+                  <div id="library-pill-list" className="home-collection-pills">
+                    {contained.length ? (
+                      contained.map((pill) => (
+                        <Link key={pill.id} href={`/pills/${pill.id}`}>
+                          {pill.title}
+                          <ArrowRightIcon size={15} />
+                        </Link>
+                      ))
+                    ) : (
+                      <p>Use the folder button beside a Study Pill to move it here.</p>
+                    )}
+                  </div>
+                )}
+              />
+              {collectionsQuery.isPending ? (
+                <p className="home-panel-empty">Loading collections…</p>
+              ) : null}
+              {!collectionsQuery.isPending && !collectionsQuery.error && !collections.length ? (
                 <p className="home-panel-empty">
-                  Collections you create appear here. Open a Study Pill to organize it.
+                  Create a collection to keep related Study Pills together.
                 </p>
               ) : null}
-              <div className="home-collection-list">
-                {collections.map((collection) => {
-                  const contained = pills.filter((pill) => pill.collectionId === collection.id);
-                  const open = expandedCollection === collection.id;
-                  return (
-                    <div key={collection.id} className="home-collection">
-                      <button
-                        type="button"
-                        aria-expanded={open}
-                        onClick={() => setExpandedCollection(open ? null : collection.id)}
-                      >
-                        <i
-                          className={`collection-dot color-${collection.color}`}
-                          aria-hidden="true"
-                        />
-                        <span>{collection.name}</span>
-                        <small>{contained.length}</small>
-                        <CaretDownIcon size={14} className={open ? 'expanded' : ''} />
-                      </button>
-                      {open ? (
-                        <div className="home-collection-pills">
-                          {contained.length ? (
-                            contained.map((pill) => (
-                              <Link key={pill.id} href={`/pills/${pill.id}`}>
-                                {pill.title}
-                                <ArrowRightIcon size={14} />
-                              </Link>
-                            ))
-                          ) : (
-                            <p>No Study Pills in this collection yet.</p>
-                          )}
-                        </div>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
             </section>
 
             <section className="home-panel" aria-labelledby="home-sources-title">
               <div className="home-section-heading">
-                <div>
-                  <p className="home-eyebrow">Your references</p>
-                  <h2 id="home-sources-title">Source library</h2>
-                </div>
+                <h2 id="home-sources-title">Source library</h2>
                 <FilesIcon size={21} weight="duotone" />
               </div>
               {sourceError ? <p className="home-panel-empty">{sourceError}</p> : null}
-              {!sourceError && !sources.length ? (
+              {libraryQuery.isPending ? <p className="home-panel-empty">Loading sources…</p> : null}
+              {!libraryQuery.isPending && !sourceError && !sources.length ? (
                 <p className="home-panel-empty">
                   Files, YouTube links, and website pages attached to your Study Pills will appear
                   here.
@@ -387,21 +452,33 @@ export function HomeDashboard() {
   );
 }
 
-function PillCard({ pill }: { pill: StudyPill }) {
+function PillCard({ pill, collectionName }: { pill: StudyPill; collectionName?: string }) {
+  const working = pill.status === 'queued' || pill.status === 'processing';
   return (
     <Link href={`/pills/${pill.id}`} className="home-pill-card">
       <span className="home-pill-icon">
-        <BookOpenTextIcon size={21} weight="duotone" />
+        <BookmarkSimpleIcon className="pill-bookmark" size={16} weight="fill" aria-hidden="true" />
+        <BookOpenTextIcon size={24} weight="duotone" aria-hidden="true" />
       </span>
       <span className="home-pill-copy">
         <strong>{pill.title}</strong>
         <small>
           {pill.subject} · {pill.sources.length} {pill.sources.length === 1 ? 'source' : 'sources'}
+          {collectionName ? ` · ${collectionName}` : ''}
         </small>
         {pill.description ? <span>{pill.description}</span> : null}
       </span>
-      <span className={`home-status status-${pill.status}`}>
-        {pill.isDemo ? 'Example' : pill.status}
+      <span className={`home-status status-${pill.generationInterrupted ? 'failed' : pill.status}`}>
+        {pill.status === 'failed' || pill.generationInterrupted ? (
+          <WarningCircleIcon aria-hidden="true" />
+        ) : null}
+        {pill.generationInterrupted
+          ? 'Interrupted'
+          : pill.isDemo
+            ? 'Example'
+            : working
+              ? `${pill.status} · ${pill.progress}%`
+              : pill.status}
       </span>
       <ArrowRightIcon className="home-pill-arrow" size={18} />
     </Link>
