@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import localFont from 'next/font/local';
+import { daybookFonts } from './daybook-fonts';
 import { NotebookSample, EvidenceButton } from '@/components/notebook-sample';
 import './daybook.css';
 import { SiteFooter } from '@/components/site-footer';
@@ -43,26 +43,6 @@ const structuredData = {
     },
   ],
 };
-
-const body = localFont({
-  variable: '--day-body',
-  src: [
-    { path: './fonts/dm-sans/dm-sans-latin-400-normal.woff2', weight: '400' },
-    { path: './fonts/dm-sans/dm-sans-latin-700-normal.woff2', weight: '700' },
-  ],
-});
-const display = localFont({
-  variable: '--day-display',
-  src: [
-    { path: './fonts/fraunces/fraunces-latin-700-normal.woff2', weight: '700' },
-    { path: './fonts/fraunces/fraunces-latin-700-italic.woff2', weight: '700', style: 'italic' },
-  ],
-});
-const hand = localFont({
-  variable: '--day-hand',
-  src: './fonts/caveat/caveat-latin-700-normal.woff2',
-  weight: '700',
-});
 
 const steps = [
   ['Gather your materials', 'Add a recording, a PDF or a photo of the diagram you drew in class.'],
@@ -214,7 +194,7 @@ function StudyTools() {
 
 export default function Home() {
   return (
-    <div className={`marketing-page daybook ${body.variable} ${display.variable} ${hand.variable}`}>
+    <div className={`marketing-page daybook ${daybookFonts}`}>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
