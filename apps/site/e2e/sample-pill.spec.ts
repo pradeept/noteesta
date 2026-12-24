@@ -243,6 +243,11 @@ for (const width of [320, 390, 760, 761, 768, 1024, 1440]) {
         .getByRole('button', { name: /Reveal answer/ })
         .evaluate((element) => getComputedStyle(element).transitionDuration),
     ).toBe('1e-05s');
+    await page.getByRole('button', { name: /Reveal answer/ }).press('Enter');
+    const answer = page.getByRole('button', { name: /Show question/ });
+    await expect(answer).toBeVisible();
+    await expect(answer.locator('.sample-card-turn')).toHaveCSS('transform', 'none');
+    await expect(answer.locator('[aria-hidden="true"].sample-card-face')).toBeHidden();
   });
 }
 

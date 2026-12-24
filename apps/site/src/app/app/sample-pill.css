@@ -273,8 +273,13 @@
     background: var(--m-green);
     transform-origin: left;
   }
-  .sample-preview-note {
+  .sample-preview {
     transform: rotate(2deg);
+  }
+  .sample-preview-note {
+    position: relative;
+    transform-origin: 50% 6%;
+    pointer-events: none;
     background: #fffef9;
     padding: 28px 20px 18px;
     border: 1px solid #dacdb2;
@@ -566,20 +571,40 @@
     padding-inline: 10px;
   }
   .sample-flashcard {
+    display: block;
+    width: 100%;
+    padding: 0;
+    margin-top: 16px;
+    border-radius: 16px;
+    perspective: 1500px;
+    &:enabled:hover {
+      background: transparent;
+    }
+    &:enabled:hover .sample-card-face:first-child {
+      background: #ffe39a;
+    }
+    &[aria-expanded='true'] .sample-card-turn {
+      transform: rotateX(180deg);
+    }
+  }
+  .sample-card-turn {
+    display: grid;
+    transform-style: preserve-3d;
+  }
+  .sample-card-face {
+    grid-area: 1 / 1;
+    backface-visibility: hidden;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    width: 100%;
-    margin-top: 16px;
+    align-items: center;
     padding: 26px;
     min-height: 300px;
     border-radius: 16px;
     color: var(--m-ink);
     background: #fff1c6;
-    &:enabled:hover {
-      background: #ffe39a;
-    }
-    &[aria-expanded='true'] {
+    &:last-child {
+      transform: rotateX(180deg);
       background: var(--m-pale);
     }
   }
@@ -726,7 +751,7 @@
     .sample-upload-layout {
       gap: 38px;
     }
-    .sample-preview-note {
+    .sample-preview {
       margin-inline: 8px;
       font-size: 22px;
     }
@@ -804,15 +829,46 @@
     }
   }
   @media (prefers-reduced-motion: no-preference) {
-    .sample-upload-track span {
-      animation: sample-upload 0.9s ease-out both;
+    .sample-preview {
+      transform-origin: 50% 6%;
+      animation: sample-hang var(--sample-turn);
     }
-    .sample-preparing-orbit svg {
-      animation: sample-breathe 1s ease-in-out infinite alternate;
+    .sample-upload-track span {
+      animation: sample-upload 0.9s ease-out var(--file-delay) both;
+    }
+    .sample-file:has(.sample-upload-track) .sample-file-icon {
+      animation: sample-lift var(--sample-pop) var(--file-delay) both;
+    }
+    .sample-preparing-orbit svg,
+    .sample-chapter .highlight {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: sample-lift var(--sample-pop);
+    }
+    .sample-option > svg,
+    .sample-energy-flow button > svg {
+      transition: transform var(--sample-pop);
+    }
+    .sample-option[data-selected='false'] > svg {
+      transform: scale(0.84) rotate(-10deg);
+    }
+    .sample-energy-flow button[aria-pressed='true'] > svg {
+      transform: scale(1.15) rotate(15deg);
+    }
+    .sample-preparing [data-done='true'] span,
+    .sample-steps [aria-current] span:first-child,
+    .answer-correct svg {
+      animation: sample-stamp var(--sample-pop);
+    }
+    .answer-incorrect svg {
+      animation: sample-nudge var(--sample-pop);
+    }
+    .sample-card-turn {
+      transition: transform var(--sample-turn);
     }
     button {
       transition:
-        transform 0.38s cubic-bezier(0.22, 2, 0.42, 1),
+        transform var(--sample-pop),
         background-color 0.18s;
       @media (hover: hover) {
         &:enabled:hover {
@@ -824,14 +880,40 @@
       }
     }
   }
+  @media (prefers-reduced-motion: reduce) {
+    .sample-preview-note,
+    .sample-card-turn,
+    .sample-card-face {
+      transform: none !important;
+      transition-property: none;
+    }
+    .sample-card-face[aria-hidden='true'] {
+      visibility: hidden;
+    }
+  }
 }
 @keyframes sample-upload {
   from {
     transform: scaleX(0);
   }
 }
-@keyframes sample-breathe {
-  to {
-    transform: rotate(10deg) scale(1.1);
+@keyframes sample-hang {
+  from {
+    transform: rotate(-2deg) perspective(900px) rotateX(-7deg);
+  }
+}
+@keyframes sample-lift {
+  from {
+    transform: translateY(10px) rotate(-9deg) scale(0.9);
+  }
+}
+@keyframes sample-stamp {
+  from {
+    transform: rotate(-18deg) scale(0.55);
+  }
+}
+@keyframes sample-nudge {
+  from {
+    transform: translateX(-10px) rotate(-15deg);
   }
 }

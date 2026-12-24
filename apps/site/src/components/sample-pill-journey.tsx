@@ -1,8 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import dynamic from 'next/dynamic';
-import { useReducedMotion } from 'motion/react';
+import {
+  spring,
+  useMotionTemplate,
+  useMotionValueEvent,
+  useReducedMotion,
+  useSpring,
+} from 'motion/react';
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -34,6 +40,46 @@ const ThreeDViewer = dynamic(
 );
 
 const artifact = demoPill.artifact!;
+// Sample the springs once. CSS can then run the discrete interactions off the main thread.
+const springStyles = {
+  '--sample-pop': String(spring({ keyframes: [0, 1], stiffness: 520, damping: 23 })),
+  '--sample-turn': String(spring({ keyframes: [0, 1], stiffness: 320, damping: 26 })),
+} as CSSProperties;
+
+function NotebookPreview() {
+  const paper = useRef<HTMLDivElement>(null);
+  const reduced = useReducedMotion();
+  const pitch = useSpring(0, { stiffness: 240, damping: 19 });
+  const roll = useSpring(0, { stiffness: 240, damping: 19 });
+  const tilt = useMotionTemplate`perspective(900px) rotateX(${pitch}deg) rotateY(${roll}deg)`;
+  useMotionValueEvent(tilt, 'change', (transform) => {
+    if (paper.current) paper.current.style.transform = transform;
+  });
+  function release() {
+    pitch.set(0);
+    roll.set(0);
+  }
+  return (
+    <aside
+      className="sample-preview"
+      onPointerMove={(event) => {
+        if (reduced || event.pointerType !== 'mouse') return;
+        const bounds = event.currentTarget.getBoundingClientRect();
+        pitch.set((0.5 - (event.clientY - bounds.top) / bounds.height) * 8);
+        roll.set(((event.clientX - bounds.left) / bounds.width - 0.5) * 10);
+      }}
+      onPointerLeave={release}
+      onPointerCancel={release}
+    >
+      <div ref={paper} className="sample-preview-note">
+        <span>Photosynthesis</span>
+        <PlantDiagram active="Light" />
+        <p>How do plants turn light into sugar?</p>
+      </div>
+    </aside>
+  );
+}
+
 const chapterTopics: Record<string, Topic> = {
   overview: 'Light',
   connection: 'Carbon',
@@ -103,7 +149,11 @@ function Sources({
         const citation = sourceCitations.get(source.id);
         const Icon = sourceIcons[source.kind as keyof typeof sourceIcons] ?? ImageIcon;
         return (
-          <div className="sample-file" key={source.id}>
+          <div
+            className="sample-file"
+            key={source.id}
+            style={{ '--file-delay': `${index * 100}ms` } as CSSProperties}
+          >
             <span className={`sample-file-icon file-${source.kind}`}>
               <Icon size={23} aria-hidden="true" />
             </span>
@@ -125,7 +175,7 @@ function Sources({
               </button>
             ) : uploading ? (
               <span className="sample-upload-track" aria-label={`Uploading ${source.name}`}>
-                <span style={{ animationDelay: `${index * 100}ms` }} />
+                <span />
               </span>
             ) : (
               <span className="sample-file-tag">Sample</span>
@@ -387,7 +437,7 @@ export function SamplePillJourney() {
   }
 
   return (
-    <div className="sample-journey">
+    <div className="sample-journey" style={springStyles}>
       {stage !== 'explore' && (
         <div className="sample-topline">
           <ol className="sample-steps" aria-label="Your sample journey">
@@ -470,11 +520,7 @@ export function SamplePillJourney() {
               </button>
             </div>
           </div>
-          <aside className="sample-preview-note">
-            <span>Photosynthesis</span>
-            <PlantDiagram active="Light" />
-            <p>How do plants turn light into sugar?</p>
-          </aside>
+          <NotebookPreview />
         </section>
       ) : null}
 
@@ -540,7 +586,7 @@ export function SamplePillJourney() {
 
       {stage === 'preparing' ? (
         <section className="sample-preparing" aria-label="Preparing your sample Study Pill">
-          <div className="sample-preparing-orbit" aria-hidden="true">
+          <div className="sample-preparing-orbit" key={prepareStep} aria-hidden="true">
             <LeafIcon size={48} weight="duotone" />
           </div>
           <ol>
@@ -741,15 +787,25 @@ export function SamplePillJourney() {
                       setRevealed((current) => ({ ...current, [card.id]: !current[card.id] }))
                     }
                   >
-                    <span className="sample-meta">
-                      {revealed[card.id] ? 'The answer' : 'A little recall'}
-                    </span>
-                    <span className="sample-flashcard-copy">
-                      {revealed[card.id] ? card.back : card.front}
-                    </span>
-                    <span className="sample-flip-label">
-                      <ArrowsClockwiseIcon size={18} aria-hidden="true" />
-                      {revealed[card.id] ? 'Show question' : 'Reveal answer'}
+                    <span className="sample-card-turn" key={card.id}>
+                      {[false, true].map((back) => (
+                        <span
+                          className="sample-card-face"
+                          key={back ? 'answer' : 'question'}
+                          aria-hidden={!!revealed[card.id] !== back}
+                        >
+                          <span className="sample-meta">
+                            {back ? 'The answer' : 'A little recall'}
+                          </span>
+                          <span className="sample-flashcard-copy">
+                            {back ? card.back : card.front}
+                          </span>
+                          <span className="sample-flip-label">
+                            <ArrowsClockwiseIcon size={18} aria-hidden="true" />
+                            {back ? 'Show question' : 'Reveal answer'}
+                          </span>
+                        </span>
+                      ))}
                     </span>
                   </button>
                   <div className="sample-pagination">
