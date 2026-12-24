@@ -28,13 +28,16 @@ export const metadata: Metadata = {
 };
 
 const themeScript = `
-try {
-  const saved = localStorage.getItem('noteesta-theme');
-  const dark = saved === 'dark' || (!saved && matchMedia('(prefers-color-scheme: dark)').matches);
+{
+  const read = key => {
+    try { return localStorage.getItem(key); } catch { return null; }
+  };
+  const saved = read('noteesta-theme');
+  const dark = saved === 'dark' || (saved !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  document.documentElement.dataset.palette = localStorage.getItem('noteesta-palette') || 'grove';
-  document.documentElement.dataset.readerBackground = localStorage.getItem('noteesta-reader-background') || 'canvas';
-} catch (_) {}
+  document.documentElement.dataset.palette = read('noteesta-palette') || 'grove';
+  document.documentElement.dataset.readerBackground = read('noteesta-reader-background') || 'canvas';
+}
 `;
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

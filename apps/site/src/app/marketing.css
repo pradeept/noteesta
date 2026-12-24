@@ -1,12 +1,11 @@
 .marketing-page,
 .demo-page {
-  --m-bg: #f8faf7;
-  --m-ink: #173222;
-  --m-muted: #526659;
-  --m-line: #d7e2d7;
-  --m-green: #2f6040;
-  --m-pale: #e8f1e8;
-  color-scheme: light;
+  --m-bg: var(--bg);
+  --m-ink: var(--ink);
+  --m-muted: var(--muted);
+  --m-line: var(--line);
+  --m-green: var(--accent);
+  --m-pale: var(--accent-soft);
   background: var(--m-bg);
   color: var(--m-ink);
   min-height: 100dvh;
@@ -48,7 +47,7 @@
   top: -80px;
   z-index: 100;
   background: var(--m-ink);
-  color: white !important;
+  color: var(--bg) !important;
   border-radius: 8px;
   padding: 12px 18px;
 }
@@ -83,7 +82,7 @@
   height: 33px;
   border-radius: 50%;
   background: var(--m-green);
-  color: white;
+  color: var(--on-accent);
   font-family: Georgia, serif;
   font-style: italic;
   font-size: 22px;
@@ -713,9 +712,6 @@
   margin-bottom: 6px;
 }
 
-.demo-page {
-  --m-bg: #f6f9f5;
-}
 .demo-header {
   border-bottom: 1px solid #d9e5d8;
 }

@@ -15,6 +15,7 @@ import {
   ArrowsClockwiseIcon,
   BookOpenIcon,
   CheckIcon,
+  ChatCircleDotsIcon,
   CheckCircleIcon,
   CubeIcon,
   FilePdfIcon,
@@ -42,7 +43,6 @@ const ThreeDViewer = dynamic(
 const artifact = demoPill.artifact!;
 // Sample the springs once. CSS can then run the discrete interactions off the main thread.
 const springStyles = {
-  '--sample-pop': String(spring({ keyframes: [0, 1], stiffness: 520, damping: 23 })),
   '--sample-turn': String(spring({ keyframes: [0, 1], stiffness: 320, damping: 26 })),
 } as CSSProperties;
 
@@ -215,6 +215,41 @@ function References({
   );
 }
 
+function SampleAsk({ onSource }: { onSource: (citation: Citation) => void }) {
+  const [selected, setSelected] = useState<string>();
+  const answer = artifact.flashcards.find((item) => item.id === selected);
+  return (
+    <details className="sample-ask">
+      <summary>
+        <ChatCircleDotsIcon weight="fill" size={20} aria-hidden="true" />
+        Ask this Pill
+      </summary>
+      <div>
+        <span className="sample-hint">Choose a sample question.</span>
+        {artifact.flashcards.map((item) => (
+          <button
+            type="button"
+            className="sample-button"
+            key={item.id}
+            aria-pressed={item.id === selected}
+            onClick={() => setSelected(item.id)}
+          >
+            {item.front}
+          </button>
+        ))}
+        <div aria-live="polite">
+          {answer && (
+            <>
+              <p>{answer.back}</p>
+              <References citations={answer.citations} onOpen={onSource} />
+            </>
+          )}
+        </div>
+      </div>
+    </details>
+  );
+}
+
 function Quiz({
   question,
   choices,
@@ -235,6 +270,8 @@ function Quiz({
   onSource: (citation: Citation) => void;
 }) {
   const correct = answer === correctIndex;
+  const feedback = useRef<HTMLDivElement>(null);
+  const firstChoice = useRef<HTMLButtonElement>(null);
   return (
     <div className="sample-quiz">
       <h3>{question}</h3>
@@ -243,15 +280,25 @@ function Quiz({
           <button
             type="button"
             key={choice}
+            ref={index === 0 ? firstChoice : undefined}
             aria-pressed={answer === index}
-            className={answer === index ? (correct ? 'answer-correct' : 'answer-incorrect') : ''}
+            className={
+              answer !== undefined && index === correctIndex
+                ? 'answer-correct'
+                : answer === index
+                  ? 'answer-incorrect'
+                  : ''
+            }
             disabled={answer !== undefined}
-            onClick={() => onAnswer(index)}
+            onClick={() => {
+              onAnswer(index);
+              requestAnimationFrame(() => feedback.current?.focus());
+            }}
           >
             <span className="sample-answer-letter">{String.fromCharCode(65 + index)}</span>
             <span>{choice}</span>
-            {answer === index ? (
-              correct ? (
+            {answer !== undefined && (answer === index || correctIndex === index) ? (
+              index === correctIndex ? (
                 <CheckIcon size={22} aria-hidden="true" />
               ) : (
                 <XIcon size={22} aria-hidden="true" />
@@ -264,13 +311,20 @@ function Quiz({
         <div
           className={`sample-answer-feedback ${correct ? 'is-correct' : 'is-incorrect'}`}
           role="status"
+          tabIndex={-1}
+          ref={feedback}
         >
-          <strong>{correct ? 'Correct. You’ve got it!' : 'Not quite. Let’s untangle it.'}</strong>
+          <strong>
+            {correct ? 'Correct.' : `Not quite. Correct answer: ${choices[correctIndex]}.`}
+          </strong>
           <p>{explanation}</p>
           <button
             className="sample-button sample-small"
             type="button"
-            onClick={() => onAnswer(undefined)}
+            onClick={() => {
+              onAnswer(undefined);
+              requestAnimationFrame(() => firstChoice.current?.focus());
+            }}
           >
             <ArrowsClockwiseIcon size={16} aria-hidden="true" />
             {correct ? 'Try again' : 'Try another answer'}
@@ -293,10 +347,15 @@ export function SamplePillJourney() {
   const [chapter, setChapter] = useState(0);
   const [visual, setVisual] = useState(0);
   const [cardIndex, setCardIndex] = useState(0);
+  const [positions, setPositions] = useState({ mcqs: 0, trueFalse: 0 });
+  const practice = active === 'mcqs' || active === 'trueFalse' ? active : null;
+  const questionIndex = practice ? positions[practice] : 0;
+  const questions = practice ? artifact[practice] : [];
+  const question = questions[questionIndex];
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
   const [answers, setAnswers] = useState<Record<string, number | undefined>>({});
   const [sourcesOpen, setSourcesOpen] = useState(false);
-  const [evidence, setEvidence] = useState<{ citation: Citation; fromList: boolean } | null>(null);
+  const [evidence, setEvidence] = useState<{ citation: Citation; modal: boolean } | null>(null);
   const citation = evidence?.citation;
   const heading = useRef<HTMLHeadingElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -380,8 +439,8 @@ export function SamplePillJourney() {
     const panel = dialog.current;
     if (!evidence || !panel) return;
     const wide = window.matchMedia('(min-width: 1154px)');
-    // The full-width source list sits above the reader, outside its evidence rail.
-    const inline = wide.matches && !evidence.fromList;
+    // Keep the trigger mounted when opening evidence from Ask or the source list.
+    const inline = wide.matches && !evidence.modal;
     if (inline) panel.show();
     else panel.showModal();
     function resize() {
@@ -400,10 +459,10 @@ export function SamplePillJourney() {
 
   useEffect(() => {
     dialog.current?.close();
-  }, [active, chapter, cardIndex, revealed, answers]);
+  }, [active, chapter, cardIndex, revealed, answers, questionIndex]);
 
   function openReference(citation: Citation) {
-    setEvidence({ citation, fromList: false });
+    setEvidence({ citation, modal: false });
   }
   function jumpToSample() {
     setSelected([...allMaterials]);
@@ -419,6 +478,7 @@ export function SamplePillJourney() {
     setChapter(0);
     setVisual(0);
     setCardIndex(0);
+    setPositions({ mcqs: 0, trueFalse: 0 });
     setRevealed({});
     setAnswers({});
     setSourcesOpen(false);
@@ -627,7 +687,7 @@ export function SamplePillJourney() {
               <h2>Sample sources</h2>
               <Sources
                 uploading={false}
-                onSource={(citation) => setEvidence({ citation, fromList: true })}
+                onSource={(citation) => setEvidence({ citation, modal: true })}
               />
             </section>
           ) : null}
@@ -774,7 +834,7 @@ export function SamplePillJourney() {
               {active === 'flashcards' ? (
                 <section className="sample-flashcards" aria-label="Flashcards">
                   <div className="sample-card-position">
-                    <span>
+                    <span role="status">
                       Card {cardIndex + 1} of {artifact.flashcards.length}
                     </span>
                     <span>Think it through. Then turn it over.</span>
@@ -783,6 +843,19 @@ export function SamplePillJourney() {
                     type="button"
                     className="sample-flashcard"
                     aria-expanded={!!revealed[card.id]}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                      event.preventDefault();
+                      setCardIndex((index) =>
+                        Math.max(
+                          0,
+                          Math.min(
+                            artifact.flashcards.length - 1,
+                            index + (event.key === 'ArrowLeft' ? -1 : 1),
+                          ),
+                        ),
+                      );
+                    }}
                     onClick={() =>
                       setRevealed((current) => ({ ...current, [card.id]: !current[card.id] }))
                     }
@@ -833,43 +906,57 @@ export function SamplePillJourney() {
                   ) : null}
                 </section>
               ) : null}
-              {active === 'mcqs'
-                ? artifact.mcqs.map((question) => (
-                    <Quiz
-                      key={question.id}
-                      question={question.question}
-                      choices={question.choices}
-                      correctIndex={question.correctIndex}
-                      explanation={question.explanation}
-                      citations={question.citations}
-                      answer={answers[question.id]}
-                      onAnswer={(answer) =>
-                        setAnswers((current) => ({ ...current, [question.id]: answer }))
-                      }
-                      onSource={openReference}
-                    />
-                  ))
-                : null}
-              {active === 'trueFalse'
-                ? artifact.trueFalse.map((question) => (
-                    <Quiz
-                      key={question.id}
-                      question={question.statement}
-                      choices={['True', 'False']}
-                      correctIndex={question.answer ? 0 : 1}
-                      explanation={question.explanation}
-                      citations={question.citations}
-                      answer={answers[question.id]}
-                      onAnswer={(answer) =>
-                        setAnswers((current) => ({ ...current, [question.id]: answer }))
-                      }
-                      onSource={openReference}
-                    />
-                  ))
-                : null}
+              {practice && question && (
+                <section aria-label="Practice questions">
+                  <span className="sample-meta">
+                    Question {questionIndex + 1} of {questions.length}
+                  </span>
+                  <Quiz
+                    key={question.id}
+                    question={'statement' in question ? question.statement : question.question}
+                    choices={'statement' in question ? ['True', 'False'] : question.choices}
+                    correctIndex={
+                      'statement' in question ? (question.answer ? 0 : 1) : question.correctIndex
+                    }
+                    explanation={question.explanation}
+                    citations={question.citations}
+                    answer={answers[question.id]}
+                    onAnswer={(answer) =>
+                      setAnswers((current) => ({ ...current, [question.id]: answer }))
+                    }
+                    onSource={openReference}
+                  />
+                  <div className="sample-pagination">
+                    {[-1, 1].map((delta) => (
+                      <button
+                        key={delta}
+                        type="button"
+                        className="sample-button"
+                        disabled={!questions[questionIndex + delta]}
+                        onClick={() => {
+                          setPositions({ ...positions, [practice]: questionIndex + delta });
+                          activityHeading.current?.focus();
+                        }}
+                      >
+                        {delta < 0 ? (
+                          <>
+                            <ArrowLeftIcon aria-hidden="true" />
+                            Previous question
+                          </>
+                        ) : (
+                          <>
+                            Next question
+                            <ArrowRightIcon aria-hidden="true" />
+                          </>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
               {active === 'roadmap' ? (
                 <section className="sample-learning-path" aria-label="Study roadmap">
-                  <h3>A small path to a bigger picture.</h3>
+                  <h3>{artifact.roadmap.length} steps through photosynthesis</h3>
                   <p className="sample-hint">
                     Start anywhere. Come back whenever an idea needs another look.
                   </p>
@@ -912,9 +999,10 @@ export function SamplePillJourney() {
             <aside className="sample-big-idea">
               <span className="sample-meta">The big idea</span>
               <p>{artifact.summary}</p>
+              <SampleAsk onSource={(citation) => setEvidence({ citation, modal: true })} />
             </aside>
             <dialog
-              key={`${evidence?.fromList}:${citation?.sourceId}`}
+              key={`${evidence?.modal}:${citation?.sourceId}`}
               ref={dialog}
               className="sample-source-dialog"
               aria-labelledby="sample-source-title"

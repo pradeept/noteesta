@@ -1,6 +1,63 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const repository = 'https://github.com/pradeept/noteesta';
+
+function tokenColor(page: Page, token: string) {
+  return page.evaluate((name) => {
+    const swatch = document.createElement('span');
+    swatch.style.backgroundColor = `var(${name})`;
+    document.body.append(swatch);
+    const color = getComputedStyle(swatch).backgroundColor;
+    swatch.remove();
+    return color;
+  }, token);
+}
+
+test('Grove follows system dark mode when storage is blocked', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.addInitScript(() =>
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new Error('Blocked');
+      },
+    }),
+  );
+  await page.goto('/');
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+  await expect(root).toHaveAttribute('data-palette', 'grove');
+  const accent = await tokenColor(page, '--accent');
+  await expect(page.locator('header .primary')).toHaveCSS('background-color', accent);
+  await page.locator('header .primary').click();
+  await expect(page.locator('.sample-upload-footer .sample-primary')).toHaveCSS(
+    'background-color',
+    accent,
+  );
+});
+
+test('saved palette and reader paper survive direct demo navigation and reload', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-palette', 'grove');
+  await page.evaluate(() => {
+    localStorage.setItem('noteesta-theme', 'dark');
+    localStorage.setItem('noteesta-palette', 'mocha');
+    localStorage.setItem('noteesta-reader-background', 'paper');
+  });
+  await page.reload();
+  await expect(page.locator('header .primary')).toHaveCSS('background-color', 'rgb(237, 190, 158)');
+  await page.goto('/app#demo-notes');
+  await expect(page.locator('html')).toHaveAttribute('data-reader-background', 'paper');
+  await expect(page.locator('.sample-activity-area')).toHaveCSS(
+    'background-color',
+    await tokenColor(page, '--reader-bg'),
+  );
+  await expect(page.locator('.sample-activity-nav [aria-pressed=true]')).toHaveCSS(
+    'background-color',
+    'rgb(237, 190, 158)',
+  );
+});
 
 test('GitHub and setup lead to the repository while the sample remains reachable', async ({
   page,
