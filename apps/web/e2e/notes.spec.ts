@@ -312,7 +312,7 @@ test('dashboard and reader share the palette without resetting reading preferenc
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(33, 28, 25)');
 });
 
-async function noteWorkspace(page: Page, extraSources: Source[] = []) {
+async function noteWorkspace(page: Page, extraSources: Source[] = [], practice = false) {
   const citation = {
     sourceId: 'source-1',
     sourceName: 'Lecture.pdf',
@@ -340,7 +340,9 @@ async function noteWorkspace(page: Page, extraSources: Source[] = []) {
     tags: [],
     status: 'ready',
     progress: 100,
-    selectedMaterials: ['notes', 'roadmap'],
+    selectedMaterials: practice
+      ? ['notes', 'flashcards', 'trueFalse', 'roadmap', 'threeD']
+      : ['notes', 'roadmap'],
     generation: { provider: 'ollama', model: 'local' },
     sources: [
       { id: 'source-1', name: 'Lecture.pdf', kind: 'pdf', detail: '2 pages', status: 'ready' },
@@ -350,9 +352,39 @@ async function noteWorkspace(page: Page, extraSources: Source[] = []) {
       summary: 'Cells are the building blocks of life.',
       sections,
       visuals: [],
-      flashcards: [],
+      flashcards: practice
+        ? [
+            {
+              id: 'f1',
+              front: 'What does the nucleus contain?',
+              back: 'The genetic material of the cell.',
+              citations: [citation],
+            },
+            { id: 'f2', front: 'How does a cell divide?', back: 'Through mitosis.', citations: [] },
+          ]
+        : [],
       mcqs: [],
-      trueFalse: [],
+      trueFalse: practice
+        ? [
+            {
+              id: 't1',
+              statement: 'All organelles have the same role.',
+              answer: false,
+              explanation: 'Organelles have different roles.',
+              citations: [citation],
+            },
+            {
+              id: 't2',
+              statement: 'Mitosis divides the nucleus.',
+              answer: true,
+              explanation: 'Two nuclei form.',
+              citations: [],
+            },
+          ]
+        : [],
+      threeD: practice
+        ? { status: 'unavailable', reason: 'No spatial details in these notes.', citations: [] }
+        : null,
       roadmap: [
         {
           id: 'roadmap-1',
@@ -472,6 +504,56 @@ async function noteWorkspace(page: Page, extraSources: Source[] = []) {
     },
   };
 }
+
+test('flashcards flip in place, expose sources and reset on keyboard navigation', async ({
+  page,
+}) => {
+  await noteWorkspace(page, [], true);
+  await page.getByRole('button', { name: /Flashcards/ }).click();
+  const card = page.getByRole('button', { name: /Flip for/ });
+  await expect(card).toHaveAccessibleName(/What does the nucleus contain/);
+  await card.scrollIntoViewIfNeeded();
+  const height = await card.evaluate((el) => el.clientHeight);
+  await card.press('Space');
+  await expect(card).toHaveAccessibleName(/genetic material/);
+  expect(await card.evaluate((el) => el.clientHeight)).toBe(height);
+  const source = page.getByRole('button', { name: /Open source 1/ });
+  await source.click();
+  await expect(page.getByRole('dialog')).toContainText('Cell biology');
+  await page.keyboard.press('Escape');
+  await expect(source).toBeFocused();
+  await card.press('ArrowRight');
+  await expect(card).toHaveAccessibleName(/How does a cell divide/);
+  await expect(card).toHaveAttribute('aria-pressed', 'false');
+  await expect(source).toHaveCount(0);
+  await page.getByRole('button', { name: 'Next flashcard' }).click();
+  await expect(card).toHaveAccessibleName(/What does the nucleus contain/);
+});
+
+test('mobile practice keeps answers by question and opens roadmap sections', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await noteWorkspace(page, [], true);
+  await page.getByRole('button', { name: /Flashcards/ }).click();
+  await page.getByRole('button', { name: 'Reveal answer' }).click();
+  expect(await page.locator('.card-sheet').evaluate((el) => el.getAnimations().length)).toBe(0);
+  await expect(page.locator('html')).toHaveJSProperty('scrollWidth', 320);
+  await page.getByRole('button', { name: 'True or false' }).click();
+  await page.getByRole('button', { name: 'True', exact: true }).click();
+  await expect(page.getByText('Correct answer: False.')).toBeVisible();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Mitosis divides the nucleus.' })).toBeVisible();
+  await page.getByRole('button', { name: 'True', exact: true }).click();
+  await expect(page.getByText('Correct.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Previous' }).click();
+  await expect(page.getByText('Correct answer: False.')).toBeVisible();
+  await page.getByRole('button', { name: 'Interactive 3D' }).click();
+  await expect(page.getByText('No spatial details in these notes.')).toBeVisible();
+  await page.getByRole('button', { name: 'Roadmap' }).click();
+  await expect(page.getByText('1 step', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Open notes' }).click();
+  await expect(page.locator('#cells h2')).toBeInViewport();
+});
 
 test('Ask preserves the question on failure, reopens saved answers and links back to evidence', async ({
   page,
@@ -852,6 +934,11 @@ test('creates a quiz on demand, resumes it, and retakes the same questions', asy
   await page.setViewportSize(desktop);
   await page.getByRole('button', { name: 'A Mitosis' }).click();
   await expect(page.getByText('Supported by the notes.')).toBeVisible();
+  await expect(page.getByRole('progressbar', { name: 'Questions answered' })).toHaveJSProperty(
+    'value',
+    1,
+  );
+  await expect(page.locator('.answer-feedback')).toBeFocused();
   await page.getByText('Saved passage · Cell division').click();
   await expect(page.locator('.quiz-workspace details')).toContainText(
     'Cells divide through mitosis.',
@@ -863,6 +950,11 @@ test('creates a quiz on demand, resumes it, and retakes the same questions', asy
   await page.getByRole('button', { name: 'B Meiosis' }).click();
   await page.getByRole('button', { name: 'View score' }).click();
   await expect(page.getByText('Score 1 / 2')).toBeVisible();
+  await page.getByRole('button', { name: 'Reset progress' }).click();
+  const cancel = page.getByRole('button', { name: 'Cancel', exact: true });
+  await expect(cancel).toBeFocused();
+  await cancel.press('Enter');
+  await expect(page.getByRole('button', { name: 'Reset progress' })).toBeFocused();
   await page.getByRole('button', { name: 'Reset progress' }).click();
   await page.getByRole('button', { name: 'Confirm reset' }).click();
   await expect(page.getByText(questions[0])).toBeVisible();

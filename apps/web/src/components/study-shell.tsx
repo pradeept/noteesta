@@ -626,6 +626,18 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
             <SectionTrail sections={outline} />
           </div>
         ) : null}
+        <button
+          type="button"
+          className="chat-trigger"
+          ref={askButton}
+          aria-controls="ask-panel"
+          aria-expanded={chatOpen}
+          onClick={() => setChatOpen(true)}
+          aria-label="Ask this Study Pill"
+        >
+          <ChatCircleDotsIcon size={21} weight="fill" />
+          <span>Ask this Pill</span>
+        </button>
       </main>
 
       {overlay && chatOpen ? (
@@ -637,19 +649,6 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
           onClick={() => setChatOpen(false)}
         />
       ) : null}
-      <button
-        type="button"
-        className="chat-trigger"
-        ref={askButton}
-        aria-controls="ask-panel"
-        aria-expanded={chatOpen}
-        inert={mobileOpen}
-        onClick={() => setChatOpen(true)}
-        aria-label="Ask this Study Pill"
-      >
-        <ChatCircleDotsIcon size={21} weight="fill" />
-        <span>Ask this Pill</span>
-      </button>
 
       <CreatePillDialog
         key={`create-${createOpen ? 'open' : 'closed'}`}
