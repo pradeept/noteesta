@@ -100,7 +100,12 @@ export function CollectionNavigation({
                 />
               </label>
             ) : null}
-            <button type="button" className="library-item" onClick={() => onSelect(pill.id)}>
+            <button
+              type="button"
+              className="library-item"
+              aria-current={pill.id === activeId ? 'page' : undefined}
+              onClick={() => onSelect(pill.id)}
+            >
               <span className="library-item-title">
                 <PillIcon size={17} weight="duotone" />
                 <span className="pill-title-text">{pill.title}</span>

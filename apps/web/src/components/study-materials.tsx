@@ -60,10 +60,7 @@ export function StudyMaterials({
 
   return (
     <>
-      <nav
-        className="material-tabs bg-transparent [padding:0_0_10px] gap-[5px] rounded-[0] [border-bottom:1px_solid_var(--line)] mb-[28px] [&_button]:relative [&_button]:[isolation:isolate] [&_button]:min-h-[40px] [&_button]:[padding:9px_14px] [&_button]:rounded-[9px] [&_button]:font-[550] [&_button[aria-pressed='true']]:bg-transparent [&_button[aria-pressed='true']]:font-[650] [&_button_.tab-indicator]:absolute [&_button_.tab-indicator]:inset-[0] [&_button_.tab-indicator]:z-[-1] [&_button_.tab-indicator]:bg-accent-soft [&_button_.tab-indicator]:rounded-[9px] [&_button_.tab-indicator]:p-0 [&_button_.tab-label]:bg-transparent [&_button_.tab-label]:p-0 [&_button_.tab-label]:text-[inherit]"
-        aria-label="Study materials"
-      >
+      <nav className="material-tabs" aria-label="Study materials">
         {tabs.map((tab) => (
           <button
             type="button"
@@ -75,7 +72,10 @@ export function StudyMaterials({
               <motion.span
                 className="tab-indicator"
                 layoutId="active-material"
-                transition={{ duration: reduce ? 0 : 0.2, ease: [0.16, 1, 0.3, 1] }}
+                layoutDependency={active}
+                transition={
+                  reduce ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 30 }
+                }
               />
             ) : null}
             <span className="tab-label">
@@ -87,6 +87,26 @@ export function StudyMaterials({
       </nav>
 
       <div hidden={active !== 'notes'}>
+        {outline.length ? (
+          <select
+            className="section-picker"
+            aria-label="Jump to section"
+            value=""
+            onChange={(event) => {
+              const section = document.getElementById(event.target.value);
+              section?.scrollIntoView({ block: 'start' });
+            }}
+          >
+            <option value="" disabled>
+              Jump to section
+            </option>
+            {outline.map((section) => (
+              <option key={section.id} value={section.id}>
+                {section.title}
+              </option>
+            ))}
+          </select>
+        ) : null}
         {isDemo ? (
           <Notes artifact={artifact} onCitation={onCitation} onVisual={onVisual} />
         ) : (

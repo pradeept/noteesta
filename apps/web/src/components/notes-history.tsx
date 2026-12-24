@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Dialog } from 'radix-ui';
 import { ArrowLeftIcon, CheckIcon, ClockCounterClockwiseIcon, XIcon } from '@phosphor-icons/react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -23,6 +23,7 @@ export function NoteHistoryDialog({
   pillId,
   currentRevisionId,
   onClose,
+  onReturnFocus,
   onRestored,
   onCitation,
   onVisual,
@@ -30,6 +31,7 @@ export function NoteHistoryDialog({
   pillId: string;
   currentRevisionId: string;
   onClose: () => void;
+  onReturnFocus: () => void;
   onRestored: () => Promise<void>;
   onCitation: (citation: Citation) => void;
   onVisual: (visual: VisualSpec) => void;
@@ -38,6 +40,9 @@ export function NoteHistoryDialog({
   const client = useQueryClient();
   const [selected, setSelected] = useState(currentRevisionId);
   const [mobilePreview, setMobilePreview] = useState(false);
+  const back = useRef<HTMLButtonElement>(null);
+  const selectedButton = useRef<HTMLButtonElement | null>(null);
+  const previewPane = useRef<HTMLDivElement>(null);
   const history = useInfiniteQuery({
     staleTime: 0,
     queryKey: ['user', user?.id, 'note-history', pillId],
@@ -71,6 +76,10 @@ export function NoteHistoryDialog({
         <Dialog.Content
           className={`note-history-dialog${mobilePreview ? ' showing-preview' : ''}`}
           aria-busy={restore.isPending}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            onReturnFocus();
+          }}
         >
           <header className="note-history-header">
             <div>
@@ -115,7 +124,10 @@ export function NoteHistoryDialog({
                     key={item.revisionId}
                     className={`note-version-item${current === item.revisionId ? ' current' : ''}`}
                     aria-pressed={selected === item.revisionId}
-                    onClick={() => {
+                    onClick={(event) => {
+                      selectedButton.current = event.currentTarget;
+                      previewPane.current?.scrollTo(0, 0);
+                      requestAnimationFrame(() => back.current?.focus({ preventScroll: true }));
                       setSelected(item.revisionId);
                       setMobilePreview(true);
                       setRestoreId(crypto.randomUUID());
@@ -160,12 +172,16 @@ export function NoteHistoryDialog({
                 </button>
               ) : null}
             </aside>
-            <div className="note-history-preview">
+            <div className="note-history-preview" ref={previewPane}>
               <div className="note-preview-actions">
                 <button
                   type="button"
                   className="quiet-button note-history-back"
-                  onClick={() => setMobilePreview(false)}
+                  ref={back}
+                  onClick={() => {
+                    setMobilePreview(false);
+                    requestAnimationFrame(() => selectedButton.current?.focus());
+                  }}
                 >
                   <ArrowLeftIcon size={16} /> Versions
                 </button>

@@ -408,6 +408,15 @@ async function noteWorkspace(page: Page, extraSources: Source[] = []) {
       });
     if (path === '/pills') return json([pill]);
     if (path === '/pills/pill-1') return json(pill);
+    if (path === '/pills/pill-1/chat') {
+      const { question } = request.postDataJSON();
+      if (question === 'Retry me') return json({ detail: 'Please try again.' }, 503);
+      return json({
+        answer: 'Cells divide through mitosis.',
+        grounded: true,
+        citations: [citation],
+      });
+    }
     if (path === '/collections' || path === '/library') return json([]);
     if (path === '/pills/pill-1/notes') {
       if (request.method() === 'GET') return json(current);
@@ -463,6 +472,74 @@ async function noteWorkspace(page: Page, extraSources: Source[] = []) {
     },
   };
 }
+
+test('Ask preserves the question on failure, reopens saved answers and links back to evidence', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 850 });
+  await noteWorkspace(page);
+  const ask = page.getByRole('button', { name: 'Ask this Study Pill' });
+  const input = page.getByRole('textbox', { name: 'Question about Understanding cells' });
+  const history = page.getByRole('log', { name: 'Chat history' });
+  await ask.click();
+  await expect(input).toBeFocused();
+  await input.fill('Retry me');
+  await input.press('Enter');
+  await expect(history.getByRole('alert')).toBeVisible();
+  await expect(input).toHaveValue('Retry me');
+  await page.getByRole('button', { name: 'What should I remember?' }).click();
+  await expect(input).toHaveValue('What should I remember?');
+  await input.press('Enter');
+  await expect(history).toContainText('Cells divide through mitosis.');
+  const evidence = history.getByRole('button', { name: 'Lecture.pdf, page 1' });
+  await evidence.click();
+  await expect(page.getByRole('dialog', { name: 'Lecture.pdf' })).toContainText('Cell biology');
+  await page.keyboard.press('Escape');
+  await expect(evidence).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(ask).toBeFocused();
+  await ask.click();
+  await expect(history).toContainText('Cells divide through mitosis.');
+  await page.getByRole('button', { name: 'Clear chat history' }).click();
+  await expect(history).not.toContainText('Cells divide through mitosis.');
+  await expect(input).toBeFocused();
+});
+
+test('narrow reader supports section jumps, keyboard navigation and Ask without storage', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get: () => {
+        throw new Error('Storage blocked');
+      },
+    });
+  });
+  await noteWorkspace(page);
+  const library = page.getByRole('button', { name: 'Open library' });
+  await library.press('Enter');
+  await expect(page.locator('.mobile-close')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(library).toBeFocused();
+  await page.getByLabel('Jump to section').selectOption('division');
+  await expect(page.locator('#division h2')).toBeInViewport();
+  const position = await page.evaluate(() => scrollY);
+  const ask = page.getByRole('button', { name: 'Ask this Study Pill' });
+  await ask.press('Enter');
+  await expect(page.locator('main')).toHaveJSProperty('inert', true);
+  const input = page.getByRole('textbox', { name: 'Question about Understanding cells' });
+  await expect(input).toBeFocused();
+  await input.fill('How do cells divide?');
+  await input.press('Enter');
+  await expect(page.getByRole('log')).toContainText('Cells divide through mitosis.');
+  await expect(page.getByText('Session only')).toBeVisible();
+  await expect(page.locator('html')).toHaveJSProperty('scrollWidth', 320);
+  await page.keyboard.press('Escape');
+  await expect(ask).toBeFocused();
+  expect(await page.evaluate(() => scrollY)).toBe(position);
+});
 
 test('warns once for the automatic caption source in a ready Study Pill', async ({ page }) => {
   const youtube = { kind: 'youtube', detail: 'YouTube captions', status: 'ready' } as const;
@@ -534,6 +611,7 @@ test('notes autosave, preserve formatting, and restore through version history',
   await expect(page.locator('.note-version-item.current')).toContainText('Restored');
   await page.screenshot({ path: '/private/tmp/noteesta-notes-desktop-history.png' });
   await page.getByRole('button', { name: 'Close version history', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Version history', exact: true })).toBeFocused();
   await page.screenshot({ path: '/private/tmp/noteesta-notes-desktop.png', fullPage: true });
   expect(errors).toEqual([]);
 });
@@ -562,11 +640,13 @@ test('mobile selection formatting, new sections, and history preview fit the vie
   await page.getByRole('button', { name: 'Version history', exact: true }).click();
   await page.locator('.note-version-item').filter({ hasText: 'Generated' }).click();
   await expect(page.locator('.note-history-preview')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Versions', exact: true })).toBeFocused();
   await expect(page.locator('.notes-preview')).toContainText('Cells contain a nucleus.');
   await expect(page.locator('.note-version-list')).not.toBeVisible();
   await page.screenshot({ path: '/private/tmp/noteesta-notes-mobile-history.png' });
   await page.getByRole('button', { name: 'Versions', exact: true }).click();
   await expect(page.locator('.note-version-list')).toBeVisible();
+  await expect(page.locator('.note-version-item[aria-pressed="true"]')).toBeFocused();
   await page.screenshot({ path: '/private/tmp/noteesta-notes-mobile-list.png' });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
@@ -578,6 +658,10 @@ test('section moves and deletion update the outline and roadmap without losing u
 }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await noteWorkspace(page);
+  const trail = page.getByRole('navigation', { name: 'On this page' });
+  const division = trail.getByRole('link', { name: 'Cell division' });
+  await division.click();
+  await expect(division).toHaveAttribute('aria-current', 'location');
   await page.locator('.note-section p').first().click();
   await page
     .getByRole('button', { name: 'More formatting', exact: true })
@@ -614,6 +698,7 @@ test('failed saves retain drafts and prevent navigation until retry', async ({ p
   await page.keyboard.insertText(' Unsaved detail.');
   await expect(page.getByText('Not saved', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'My Study Pills', exact: true }).click();
+  await expect(page.getByText(/Save your notes before leaving/)).toBeVisible();
   await expect(page).toHaveURL(/\/pills\/pill-1$/);
   await expect(page.getByRole('textbox', { name: 'Editable notes' })).toContainText(
     'Unsaved detail.',

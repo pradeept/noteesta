@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckIcon, PencilSimpleIcon, XIcon } from '@phosphor-icons/react';
 
 export function PillMetadataEditor({
@@ -15,6 +15,14 @@ export function PillMetadataEditor({
   onSave: (changes: { title: string; description: string | null; tags: string[] }) => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
+  const titleInput = useRef<HTMLInputElement>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    if (editing) titleInput.current?.focus();
+    else if (wasEditing.current) editButton.current?.focus({ preventScroll: true });
+    wasEditing.current = editing;
+  }, [editing]);
   const [draftTitle, setDraftTitle] = useState(title);
   const [draftDescription, setDraftDescription] = useState(description ?? '');
   const [draftTags, setDraftTags] = useState(tags.join(', '));
@@ -62,6 +70,7 @@ export function PillMetadataEditor({
           <span>Study Pill title</span>
           <input
             id="pill-metadata-title"
+            ref={titleInput}
             value={draftTitle}
             onChange={(event) => setDraftTitle(event.target.value)}
             maxLength={100}
@@ -105,7 +114,7 @@ export function PillMetadataEditor({
           >
             <XIcon size={16} /> Cancel
           </button>
-          <button type="submit" className="quiet-button" disabled={saving}>
+          <button type="submit" className="primary-button" disabled={saving}>
             <CheckIcon size={16} /> {saving ? 'Saving…' : 'Save changes'}
           </button>
         </div>
@@ -122,6 +131,7 @@ export function PillMetadataEditor({
           className="icon-button"
           onClick={startEditing}
           aria-label="Edit Study Pill title and description"
+          ref={editButton}
         >
           <PencilSimpleIcon size={16} />
         </button>

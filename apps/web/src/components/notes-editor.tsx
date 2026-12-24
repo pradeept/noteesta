@@ -21,6 +21,16 @@ import { Color, TextStyle } from '@tiptap/extension-text-style';
 import { Dialog, DropdownMenu, Popover } from 'radix-ui';
 import {
   ClockCounterClockwiseIcon,
+  ArrowBendUpLeftIcon,
+  ArrowBendUpRightIcon,
+  CheckCircleIcon,
+  WarningCircleIcon,
+  PencilSimpleIcon,
+  CloudArrowUpIcon,
+  TextBIcon,
+  TextItalicIcon,
+  TextUnderlineIcon,
+  TextStrikethroughIcon,
   DotsThreeIcon,
   HighlighterIcon,
   LinkIcon,
@@ -187,6 +197,7 @@ function EditableNotes({
   const [state, setState] = useState<SaveState>('saved');
   const [error, setError] = useState<Error>();
   const [historyOpen, setHistoryOpen] = useState(false);
+  const historyButton = useRef<HTMLButtonElement>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [historyBusy, setHistoryBusy] = useState(false);
@@ -312,8 +323,18 @@ function EditableNotes({
           <span
             role="status"
             aria-live="polite"
+            data-state={state}
             className={state === 'error' ? 'save-status failed' : 'save-status'}
           >
+            {state === 'saved' ? (
+              <CheckCircleIcon size={18} weight="fill" />
+            ) : state === 'error' ? (
+              <WarningCircleIcon size={18} />
+            ) : state === 'saving' ? (
+              <CloudArrowUpIcon size={18} />
+            ) : (
+              <PencilSimpleIcon size={18} />
+            )}
             {state === 'saving'
               ? 'Saving…'
               : state === 'pending'
@@ -326,6 +347,7 @@ function EditableNotes({
             type="button"
             className="quiet-button"
             onClick={() => void openHistory()}
+            ref={historyButton}
             disabled={historyBusy}
           >
             <ClockCounterClockwiseIcon size={18} /> Version history
@@ -423,6 +445,7 @@ function EditableNotes({
       </div>
       {historyOpen ? (
         <NoteHistoryDialog
+          onReturnFocus={() => historyButton.current?.focus({ preventScroll: true })}
           pillId={pillId}
           currentRevisionId={version.revisionId}
           onClose={() => setHistoryOpen(false)}
@@ -633,21 +656,21 @@ function FormattingToolbar({ editor, compact = false }: { editor: Editor; compac
         active={selection.bold}
         onClick={() => editor.chain().focus().toggleBold().run()}
       >
-        <strong>B</strong>
+        <TextBIcon size={19} weight="bold" />
       </ToolButton>
       <ToolButton
         label="Italic"
         active={selection.italic}
         onClick={() => editor.chain().focus().toggleItalic().run()}
       >
-        <em>I</em>
+        <TextItalicIcon size={19} />
       </ToolButton>
       <ToolButton
         label="Underline"
         active={selection.underline}
         onClick={() => editor.chain().focus().toggleUnderline().run()}
       >
-        <u>U</u>
+        <TextUnderlineIcon size={19} />
       </ToolButton>
       {!compact ? (
         <ToolButton
@@ -655,7 +678,7 @@ function FormattingToolbar({ editor, compact = false }: { editor: Editor; compac
           active={selection.strike}
           onClick={() => editor.chain().focus().toggleStrike().run()}
         >
-          <s>S</s>
+          <TextStrikethroughIcon size={19} />
         </ToolButton>
       ) : null}
       <DropdownMenu.Root>
@@ -782,14 +805,14 @@ function FormattingToolbar({ editor, compact = false }: { editor: Editor; compac
             disabled={!selection.undo}
             onClick={() => editor.chain().focus().undo().run()}
           >
-            ↶
+            <ArrowBendUpLeftIcon size={19} />
           </ToolButton>
           <ToolButton
             label="Redo"
             disabled={!selection.redo}
             onClick={() => editor.chain().focus().redo().run()}
           >
-            ↷
+            <ArrowBendUpRightIcon size={19} />
           </ToolButton>
         </>
       ) : null}

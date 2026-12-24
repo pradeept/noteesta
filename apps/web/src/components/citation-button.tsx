@@ -15,10 +15,12 @@ export function CitationButton({
     <button
       type="button"
       className="citation-button"
+      aria-haspopup="dialog"
+      title={`${citation.sourceName}, ${citation.locator}`}
       aria-label={`Open source ${index}: ${citation.sourceName}, ${citation.locator}`}
       onClick={() => onOpen(citation)}
     >
-      {index}
+      <span>{index}</span>
     </button>
   );
 }
