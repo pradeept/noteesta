@@ -14,10 +14,15 @@ import {
   useWorkspaceMutations,
 } from '@/lib/queries';
 import { useRouter } from 'next/navigation';
-import { motion, useReducedMotion } from 'motion/react';
+import { useReducedMotion } from 'motion/react';
 import { AlertDialog } from 'radix-ui';
 import {
   PillIcon,
+  BooksIcon,
+  BookmarkSimpleIcon,
+  ArrowUpRightIcon,
+  PaperPlaneTiltIcon,
+  QuotesIcon,
   ChatCircleDotsIcon,
   DownloadSimpleIcon,
   GearSixIcon,
@@ -89,6 +94,49 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const askButton = useRef<HTMLButtonElement>(null);
+  const libraryButton = useRef<HTMLButtonElement>(null);
+  const closeLibrary = useRef<HTMLButtonElement>(null);
+  const [overlay, setOverlay] = useState(false);
+  useEffect(() => {
+    if (!mobileOpen && !chatOpen) return;
+    function dismiss(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented || !(event.target instanceof Element))
+        return;
+      if (event.target.closest('.sidebar')) setMobileOpen(false);
+      if (event.target.closest('#ask-panel')) setChatOpen(false);
+    }
+    window.addEventListener('keydown', dismiss);
+    return () => window.removeEventListener('keydown', dismiss);
+  }, [mobileOpen, chatOpen]);
+  useEffect(() => {
+    const narrow = window.matchMedia('(width < 1280px)');
+    const mobile = window.matchMedia('(max-width: 760px)');
+    function update() {
+      setOverlay(narrow.matches);
+      if (!mobile.matches) setMobileOpen(false);
+    }
+    update();
+    narrow.addEventListener('change', update);
+    mobile.addEventListener('change', update);
+    return () => {
+      narrow.removeEventListener('change', update);
+      mobile.removeEventListener('change', update);
+    };
+  }, []);
+  useEffect(() => {
+    if (!mobileOpen) return;
+    closeLibrary.current?.focus();
+    const trigger = libraryButton.current;
+    return () => {
+      trigger?.focus({ preventScroll: true });
+    };
+  }, [mobileOpen]);
+  useEffect(() => {
+    if (!chatOpen) return;
+    const trigger = askButton.current;
+    return () => trigger?.focus({ preventScroll: true });
+  }, [chatOpen]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [fileLibraryOpen, setFileLibraryOpen] = useState(false);
   const [regenerateOpen, setRegenerateOpen] = useState(false);
@@ -292,10 +340,8 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
   }
 
   return (
-    <div
-      className={`app-shell ${focusMode ? 'focus-mode max-[761px]:[&_.document-layout]:w-full max-[761px]:[&_.document-layout]:[padding:28px_22px_96px]' : ''} ${chatOpen ? 'chat-open min-[1280px]:pr-[var(--chat-width)] [&_.chat-trigger]:hidden min-[1280px]:[&_.document-layout]:w-[min(780px,_calc(100%_-_64px))] min-[1280px]:[&_.section-trail]:hidden min-[1280px]:[&_.focus-toggle]:text-[0px] min-[1280px]:[&_.focus-toggle]:gap-0' : ''}`}
-    >
-      <a className="skip-link" href="#study-document">
+    <div className={`app-shell ${focusMode ? 'focus-mode' : ''} ${chatOpen ? 'chat-open' : ''}`}>
+      <a className="skip-link" href="#study-document" inert={mobileOpen || (overlay && chatOpen)}>
         Skip to notes
       </a>
       <aside
@@ -305,12 +351,14 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
             : 'sidebar [padding:28px_16px_20px]'
         }
         aria-label="Study Pill library"
+        inert={overlay && chatOpen}
       >
         <div className="sidebar-head">
           <Brand href="/" />
           <button
             type="button"
             className="mobile-close icon-button min-w-[36px] min-h-[36px] rounded-[9px]"
+            ref={closeLibrary}
             onClick={() => setMobileOpen(false)}
             aria-label="Close library"
           >
@@ -319,12 +367,12 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
         </div>
         <button
           type="button"
-          className="primary-button min-h-[42px] rounded-[10px] whitespace-nowrap font-semibold shadow-none new-pill mt-[30px]"
+          className="primary-button new-pill"
           onClick={() => setCreateOpen(true)}
         >
           <PlusIcon size={18} weight="bold" /> New Study Pill
         </button>
-        <div className="library-list mt-[30px]">
+        <div className="library-list">
           <CollectionNavigation
             pills={pills}
             collections={collections}
@@ -348,7 +396,7 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
         </div>
         <div className="sidebar-footer [&_strong]:font-semibold">
           <span className="avatar" aria-hidden="true">
-            ST
+            <BooksIcon size={18} weight="duotone" />
           </span>
           <div>
             <strong>Your study space</strong>
@@ -361,6 +409,7 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
         <button
           type="button"
           className="sidebar-backdrop"
+          tabIndex={-1}
           aria-label="Close library"
           onClick={() => setMobileOpen(false)}
         />
@@ -369,16 +418,18 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
       <main
         className="workspace"
         id="study-document"
+        inert={mobileOpen || (overlay && chatOpen)}
         tabIndex={-1}
         style={{ '--reading-size': `${readingSize}px` } as React.CSSProperties}
       >
-        <header className="topbar bg-canvas [backdrop-filter:none] [padding:14px_32px] max-[761px]:[padding:10px_18px]">
-          <div className="topbar-leading [&_p]:flex [&_p]:items-center [&_p]:min-w-0 [&_.breadcrumb-current]:text-ink [&_.breadcrumb-current]:font-semibold [&_.breadcrumb-current]:max-w-[24ch] [&_.breadcrumb-current]:overflow-hidden [&_.breadcrumb-current]:text-ellipsis [&_.breadcrumb-current]:whitespace-nowrap max-[761px]:[&_p]:hidden">
+        <header className="topbar">
+          <div className="topbar-leading">
             <button
               type="button"
               className="mobile-menu icon-button min-w-[36px] min-h-[36px] rounded-[9px]"
               onClick={() => setMobileOpen(true)}
               aria-label="Open library"
+              ref={libraryButton}
             >
               <ListIcon size={20} />
             </button>
@@ -394,6 +445,7 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
             <button
               type="button"
               className="quiet-button file-library-trigger"
+              aria-label="Source library"
               onClick={() => setFileLibraryOpen(true)}
             >
               <FolderOpenIcon size={18} /> <span>Source library</span>
@@ -403,8 +455,9 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
               className="quiet-button focus-toggle"
               onClick={() => setFocusMode((value) => !value)}
               aria-pressed={focusMode}
+              aria-label={focusMode ? 'Exit focus' : 'Focus mode'}
             >
-              <SidebarSimpleIcon size={18} /> {focusMode ? 'Exit focus' : 'Focus mode'}
+              <SidebarSimpleIcon size={18} /> <span>{focusMode ? 'Exit focus' : 'Focus mode'}</span>
             </button>
             <ControlTip label="Reading settings">
               <button
@@ -455,8 +508,8 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
           <FailedView pill={activePill} onRetry={handleRetry} pending={mutations.retry.isPending} />
         ) : activePill.artifact ? (
           <div className="document-layout">
-            <article className="document-column max-w-[75ch] [&_>_h1]:text-[38px] [&_>_h1]:font-[650] [&_>_h1]:[margin:20px_0_12px] [&_>_h1]:leading-[1.16] [&_>_h1]:tracking-[-0.035em] [&_>_h1]:[overflow-wrap:anywhere] max-[761px]:[&_>_h1]:text-[30px]">
-              <div className="document-meta gap-3.5 [&_span:first-child]:bg-surface [&_span:first-child]:text-muted [&_span:first-child]:rounded-[999px] [&_span:first-child]:[padding:5px_11px] [&_span:first-child]:font-[550] [&_span_+_span::before]:hidden">
+            <article className="document-column">
+              <div className="document-meta">
                 <span>{activePill.subject}</span>
                 <span>
                   {Math.max(
@@ -481,10 +534,7 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
                 tags={activePill.tags}
                 onSave={handleSaveMetadata}
               />
-              <div
-                className="source-strip [margin:24px_0_32px] [&_button]:bg-surface [&_button]:border-0 [&_button]:min-h-[36px] [&_button]:rounded-lg [&_button]:[padding:8px_12px]"
-                aria-label="Sources in this Study Pill"
-              >
+              <div className="source-strip" aria-label="Sources in this Study Pill">
                 {activePill.sources.map((source) => (
                   <div key={source.id}>
                     <button
@@ -573,29 +623,32 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
                 ) : null}
               </footer>
             </article>
-            <nav
-              className="section-trail w-[180px] max-h-[calc(100dvh_-_140px)] overflow-y-auto [border-left:0] p-0 gap-[4px] [&_span]:text-xs [&_span]:mb-3 [&_a]:[padding:8px_10px] [&_a]:leading-[1.5] [&_a]:text-xs max-[1280px]:hidden"
-              aria-label="On this page"
-            >
-              <span>On this page</span>
-              {outline.map((section) => (
-                <a key={section.id} href={`#${section.id}`}>
-                  {section.title}
-                </a>
-              ))}
-            </nav>
+            <SectionTrail sections={outline} />
           </div>
         ) : null}
       </main>
 
+      {overlay && chatOpen ? (
+        <button
+          type="button"
+          className="ask-backdrop"
+          aria-label="Dismiss Ask panel"
+          tabIndex={-1}
+          onClick={() => setChatOpen(false)}
+        />
+      ) : null}
       <button
         type="button"
-        className="chat-trigger border-0 [box-shadow:0_4px_8px_oklch(0.24_0.04_148_/_0.18)] [padding:12px_20px]"
+        className="chat-trigger"
+        ref={askButton}
+        aria-controls="ask-panel"
+        aria-expanded={chatOpen}
+        inert={mobileOpen}
         onClick={() => setChatOpen(true)}
-        aria-label="Got a doubt? Ask this Study Pill"
+        aria-label="Ask this Study Pill"
       >
         <ChatCircleDotsIcon size={21} weight="fill" />
-        <span>Got a doubt? 🤔</span>
+        <span>Ask this Pill</span>
       </button>
 
       <CreatePillDialog
@@ -662,6 +715,68 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
   );
 }
 
+function SectionTrail({ sections }: { sections: Array<{ id: string; title: string }> }) {
+  const [current, setCurrent] = useState('');
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    let frame = 0;
+    function update() {
+      frame = 0;
+      if (!nav.current?.offsetWidth) return;
+      const nodes = document.querySelectorAll<HTMLElement>(
+        '.document-column .note-section, .document-column .reading-content section[id]',
+      );
+      let id = nodes[0]?.id ?? '';
+      const atEnd =
+        window.scrollY > 0 &&
+        Math.ceil(window.scrollY + window.innerHeight) >= document.documentElement.scrollHeight;
+      for (const node of nodes) {
+        const top = node.getBoundingClientRect().top;
+        if (atEnd && node.matches(':target') && top >= 150 && top < window.innerHeight) {
+          id = node.id;
+          break;
+        }
+        if (!atEnd && top > Math.max(180, window.innerHeight * 0.4)) break;
+        id = node.id;
+      }
+      setCurrent(id);
+    }
+    function schedule() {
+      if (!frame) frame = requestAnimationFrame(update);
+    }
+    const observer = new ResizeObserver(schedule);
+    if (nav.current) observer.observe(nav.current);
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('hashchange', schedule);
+    schedule();
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('hashchange', schedule);
+    };
+  }, [sections]);
+  return (
+    <nav ref={nav} className="section-trail" aria-label="On this page">
+      <span>On this page</span>
+      {sections.map((section) => (
+        <a
+          key={section.id}
+          href={`#${section.id}`}
+          aria-current={section.id === current ? 'location' : undefined}
+        >
+          <BookmarkSimpleIcon
+            size={16}
+            weight={section.id === current ? 'fill' : 'regular'}
+            aria-hidden="true"
+          />
+          {section.title}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
 function FailedView({
   pill,
   onRetry,
@@ -721,7 +836,9 @@ function CitationDialog({
         <>
           <div className="dialog-header">
             <div>
-              <p className="dialog-kicker">Source reference</p>
+              <p className="dialog-kicker">
+                <QuotesIcon weight="fill" size={20} /> Source reference
+              </p>
               <h2 id="citation-title">{citation.sourceName}</h2>
             </div>
             <button
@@ -754,9 +871,6 @@ function CitationDialog({
                 ) : null}
               </p>
             ) : null}
-            <p className="dialog-help">
-              This excerpt is the evidence attached to the generated statement.
-            </p>
           </div>
         </>
       ) : null}
@@ -846,41 +960,48 @@ function ChatPanel({
     useCallback(() => readChatSnapshot(chatStorageKey), [chatStorageKey]),
     () => '[]',
   );
-  const turns = useMemo(() => parseChatTurns(serializedTurns), [serializedTurns]);
+  const savedTurns = useMemo(() => parseChatTurns(serializedTurns), [serializedTurns]);
+  const [sessionTurns, setSessionTurns] = useState<typeof savedTurns>();
+  const storageError = sessionTurns !== undefined;
+  const turns = sessionTurns ?? savedTurns;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [pendingQuestion, setPendingQuestion] = useState('');
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const transcriptEndRef = useRef<HTMLDivElement>(null);
+  const transcript = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
 
   useEffect(() => {
-    transcriptEndRef.current?.scrollIntoView({
-      behavior: reduce ? 'auto' : 'smooth',
-      block: 'end',
+    const log = transcript.current;
+    if (!open || !log) return;
+    const latest = log.querySelectorAll<HTMLElement>('.chat-response,.chat-loading');
+    const turn = latest[latest.length - 1];
+    log.scrollTo({
+      top: error ? log.scrollHeight : (turn?.offsetTop ?? 0),
+      behavior: reduce ? 'instant' : 'smooth',
     });
-  }, [loading, reduce, turns]);
+  }, [open, loading, reduce, turns, error]);
 
   useEffect(() => {
     if (!open) return;
-    const trigger = document.activeElement as HTMLElement | null;
-    inputRef.current?.focus();
-    return () => trigger?.focus();
+    inputRef.current?.focus({ preventScroll: true });
   }, [open]);
 
-  function saveTurns(nextTurns: Array<{ question: string; answer: ChatAnswer }>) {
+  function saveTurns(nextTurns: ChatTurn[]) {
     try {
       localStorage.setItem(chatStorageKey, JSON.stringify(nextTurns));
+      setSessionTurns(undefined);
       window.dispatchEvent(new Event(`noteesta-chat-change:${chatStorageKey}`));
       setError('');
     } catch {
-      setError('This chat could not be saved in this browser.');
+      setSessionTurns(nextTurns);
+      setError('');
     }
   }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!question.trim()) return;
+    if (loading || !question.trim()) return;
     const submittedQuestion = question.trim();
     setQuestion('');
     setPendingQuestion(submittedQuestion);
@@ -895,9 +1016,12 @@ function ChatPanel({
             grounded: true,
           }
         : await mutations.chat.mutateAsync({ id: pill.id, question: submittedQuestion });
-      saveTurns([...turns, { question: submittedQuestion, answer: result }]);
+      saveTurns([
+        ...turns,
+        { id: `${Date.now()}-${turns.length}`, question: submittedQuestion, answer: result },
+      ]);
     } catch (cause) {
-      setQuestion(submittedQuestion);
+      setQuestion((draft) => draft || submittedQuestion);
       setError(cause instanceof Error ? cause.message : 'The question could not be answered.');
     } finally {
       setPendingQuestion('');
@@ -906,41 +1030,32 @@ function ChatPanel({
   }
 
   return (
-    <motion.aside
-      className={
-        open
-          ? 'chat-panel w-[var(--chat-width)] shadow-none [transform:none] [transition:visibility_0s] bg-canvas max-[1280px]:[box-shadow:-8px_0_24px_oklch(0.2_0.025_148_/_0.1)] max-[1280px]:[border-left:0] max-[761px]:w-[min(400px,_100%)] open'
-          : 'chat-panel w-[var(--chat-width)] shadow-none [transform:none] [transition:visibility_0s] bg-canvas max-[1280px]:[box-shadow:-8px_0_24px_oklch(0.2_0.025_148_/_0.1)] max-[1280px]:[border-left:0] max-[761px]:w-[min(400px,_100%)]'
-      }
-      initial={false}
-      animate={{ x: open ? 0 : '102%' }}
-      transition={{ duration: reduce ? 0 : 0.24, ease: [0.16, 1, 0.3, 1] }}
+    <aside
+      id="ask-panel"
+      className={open ? 'chat-panel open' : 'chat-panel'}
       aria-hidden={!open}
       inert={open ? undefined : true}
-      aria-label="Got a doubt? Ask this Study Pill"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') onClose();
-      }}
+      aria-label="Ask this Study Pill"
     >
-      <div className="chat-header min-h-[100px] p-6 [&_p]:flex [&_p]:items-center [&_p]:gap-[7px] [&_p]:text-xs [&_p]:font-[550] [&_p]:[margin:0_0_7px] [&_h2]:m-0 [&_h2]:text-[22px] [&_h2]:font-semibold [&_h2]:tracking-[-0.025em] max-[761px]:p-5.5">
+      <div className="chat-header">
         <div>
-          <p>
-            <ChatCircleDotsIcon size={16} weight="duotone" /> Your study companion
-          </p>
-          <h2>Got a doubt? 🤔</h2>
-          <span className="block text-xs text-muted mt-1">Saved on this device</span>
+          <h2>Ask this Pill</h2>
+          <span>{storageError ? 'Session only' : 'Based on your sources'}</span>
         </div>
         <div className="flex flex-none items-center gap-1.5">
           {turns.length ? (
             <button
               type="button"
-              className="quiet-button flex min-h-[36px] flex-none items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-surface px-3 py-2 text-xs text-muted hover:bg-accent-soft"
-              onClick={() => saveTurns([])}
+              className="icon-button"
+              disabled={loading}
+              onClick={() => {
+                saveTurns([]);
+                inputRef.current?.focus();
+              }}
               aria-label="Clear chat history"
               title="Clear chat history"
             >
               <TrashIcon size={15} />
-              Clear
             </button>
           ) : null}
           <button
@@ -954,21 +1069,19 @@ function ChatPanel({
         </div>
       </div>
       <div
-        className="chat-body p-6 overflow-y-auto max-[761px]:p-5.5"
+        className="chat-body"
+        ref={transcript}
         role="log"
         aria-label="Chat history"
         aria-live="polite"
         aria-relevant="additions"
       >
-        {turns.length === 0 ? (
-          <div className="chat-intro mt-[20px] [&_>_svg]:block [&_>_svg]:[padding:12px] [&_>_svg]:[box-sizing:content-box] [&_>_svg]:rounded-xl [&_>_svg]:bg-accent-soft [&_>_svg]:mb-[18px] [&_strong]:text-lg [&_strong]:font-semibold [&_p]:text-sm [&_p]:leading-[1.7] [&_p]:[margin:10px_0_24px]">
-            <ChatCircleDotsIcon size={28} weight="duotone" />
-            <strong>Make the tricky bits click.</strong>
-            <p>
-              Ask a question, explore a connection, or get a simpler explanation. Answers link back
-              to your sources.
-            </p>
-            <div className="chat-suggestions grid gap-2 [&_button]:[border:1px_solid_var(--line)] [&_button]:bg-canvas [&_button]:[padding:12px_14px] [&_button]:rounded-[9px] [&_button]:text-ink [&_button]:text-left [&_button]:text-[13px] [&_button]:cursor-pointer [&_button:hover]:border-accent [&_button:hover]:bg-surface">
+        {!turns.length && !loading ? (
+          <div className="chat-intro">
+            <BooksIcon size={34} weight="duotone" />
+            <strong>{pill.title}</strong>
+            <p>Ask about these notes. Open a reference in the answer to check the source.</p>
+            <div className="chat-suggestions">
               {[
                 'Explain the main ideas simply',
                 'What should I remember?',
@@ -983,22 +1096,16 @@ function ChatPanel({
                   }}
                 >
                   {suggestion}
+                  <ArrowUpRightIcon aria-hidden="true" size={17} />
                 </button>
               ))}
             </div>
           </div>
         ) : null}
         {turns.map((turn) => (
-          <motion.div
-            key={`${turn.question}-${turn.answer.answer}`}
-            className="chat-response"
-            initial={false}
-            animate={{ opacity: 1 }}
-          >
-            <p className="chat-question [margin:0_0_18px_auto] w-[fit-content] max-w-[90%] bg-accent-soft text-ink text-[13px] leading-[1.6] [padding:12px_15px] rounded-[12px_12px_3px_12px]">
-              {turn.question}
-            </p>
-            <div className="chat-answer bg-transparent p-0 text-sm leading-[1.8] [overflow-wrap:anywhere] [&_button]:max-w-full [&_button]:text-left [&_button]:leading-[1.5] [&_button]:[padding:8px_10px] [&_button]:bg-surface [&_button]:text-accent [&_button]:text-[11px]">
+          <div key={turn.id ?? `${turn.question}-${turn.answer.answer}`} className="chat-response">
+            <p className="chat-question">{turn.question}</p>
+            <div className="chat-answer">
               <p>{turn.answer.answer}</p>
               {turn.answer.effectiveGeneration?.provider === 'ollama' &&
               pill.generation.provider !== 'ollama' ? (
@@ -1018,16 +1125,11 @@ function ChatPanel({
                 ))}
               </div>
             </div>
-          </motion.div>
+          </div>
         ))}
         {loading ? (
-          <div
-            className="chat-loading [margin:24px_0] text-muted text-xs [&_.document-skeleton]:mt-4 [&_.document-skeleton]:gap-[9px] [&_.document-skeleton_i]:h-[10px] [&_.document-skeleton_i:first-child]:h-[10px] [&_.document-skeleton_i:first-child]:w-[92%]"
-            role="status"
-          >
-            <p className="chat-question [margin:0_0_18px_auto] w-[fit-content] max-w-[90%] bg-accent-soft text-ink text-[13px] leading-[1.6] [padding:12px_15px] rounded-[12px_12px_3px_12px]">
-              {pendingQuestion}
-            </p>
+          <div className="chat-loading" role="status">
+            <p className="chat-question">{pendingQuestion}</p>
             <span>Finding the answer in your sources</span>
             <div className="document-skeleton">
               <i />
@@ -1041,18 +1143,16 @@ function ChatPanel({
             {error}
           </p>
         ) : null}
-        <div ref={transcriptEndRef} aria-hidden="true" />
       </div>
-      <form
-        className="chat-form bg-surface [padding:20px_24px_24px] gap-2.5 [&_label]:text-xs [&_label]:font-[550] [&_textarea]:min-h-[100px] [&_textarea]:max-h-[180px] [&_textarea]:resize-y [&_textarea]:bg-canvas [&_textarea]:text-sm max-[761px]:[padding:18px_22px]"
-        onSubmit={submit}
-      >
-        <label htmlFor="chat-question">Question about {pill.title}</label>
+      <form className="chat-form" onSubmit={submit}>
+        <label htmlFor="chat-question" className="sr-only">
+          Question about {pill.title}
+        </label>
         <textarea
           ref={inputRef}
           id="chat-question"
           aria-describedby="chat-keyboard-hint"
-          rows={3}
+          rows={2}
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={(event) => {
@@ -1071,10 +1171,10 @@ function ChatPanel({
           className="primary-button min-h-[42px] rounded-[10px] whitespace-nowrap font-semibold shadow-none"
           disabled={loading || !question.trim()}
         >
-          {loading ? 'Checking sources...' : 'Ask'}
+          <PaperPlaneTiltIcon size={18} weight="fill" /> {loading ? 'Sending…' : 'Ask'}
         </button>
       </form>
-    </motion.aside>
+    </aside>
   );
 }
 
@@ -1131,12 +1231,13 @@ function readChatSnapshot(key: string) {
   }
 }
 
-function parseChatTurns(serialized: string): Array<{ question: string; answer: ChatAnswer }> {
+type ChatTurn = { id?: string; question: string; answer: ChatAnswer };
+function parseChatTurns(serialized: string): ChatTurn[] {
   try {
     const value: unknown = JSON.parse(serialized);
     if (!Array.isArray(value)) return [];
     return value.filter(
-      (turn): turn is { question: string; answer: ChatAnswer } =>
+      (turn): turn is ChatTurn =>
         typeof turn?.question === 'string' &&
         typeof turn?.answer?.answer === 'string' &&
         Array.isArray(turn?.answer?.citations),
