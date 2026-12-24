@@ -74,8 +74,10 @@ test('the homepage explains the current positioning and exposes valid structured
   page,
 }) => {
   await page.goto('/');
-  await expect(page.locator('.marketing-lead')).toContainText(
-    'An open-source alternative to Turbo AI and Google NotebookLM.',
+  const hero = page.getByRole('region', { name: /Messy lecture/ });
+  await expect(hero).toContainText('Open-source study notebook');
+  await expect(hero).toContainText(
+    'Turn your slides, recordings and scribbles into a Study Pill you can edit, question and quiz yourself on.',
   );
   const json = await page.locator('script[type="application/ld+json"]').textContent();
   const data = JSON.parse(json!);
