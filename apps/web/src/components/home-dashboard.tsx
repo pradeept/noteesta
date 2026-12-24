@@ -71,11 +71,6 @@ export function HomeDashboard() {
   const [createOpen, setCreateOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [expandedCollection, setExpandedCollection] = useState<string | null>(null);
-  const [palette, setPalette] = useState(() =>
-    typeof document !== 'undefined'
-      ? (document.documentElement.dataset.palette ?? 'grove')
-      : 'grove',
-  );
 
   async function chooseGeneration(value: string) {
     const option = generationOptions.find((item) => `${item.provider}:${item.model}` === value);
@@ -123,12 +118,6 @@ export function HomeDashboard() {
     router.push(`/pills/${pill.id}`);
   }
 
-  function choosePalette(value: string) {
-    setPalette(value);
-    document.documentElement.dataset.palette = value;
-    localStorage.setItem('noteesta-palette', value);
-  }
-
   const displayPills = pills;
   const processingCount = pills.filter((pill) =>
     ['queued', 'processing'].includes(pill.status),
@@ -146,7 +135,7 @@ export function HomeDashboard() {
         <Brand href="/" />
         <div className="home-header-actions">
           <UserMenu />
-          <ThemePicker value={palette} onChange={choosePalette} />
+          <ThemePicker />
           <button
             type="button"
             className="quiet-button"

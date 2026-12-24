@@ -1,27 +1,38 @@
 import type { Metadata } from 'next';
-import { GeistSans } from 'geist/font/sans';
+import { daybookFonts } from './daybook-fonts';
+import { defaultPalette, palettes } from '@/lib/appearance';
 import { AppProviders } from '@/components/app-providers';
 import './globals.css';
 
 export const metadata: Metadata = { title: 'Noteesta', robots: { index: false, follow: false } };
 
 const themeScript = `
-try {
-  const saved = localStorage.getItem('noteesta-theme');
-  const dark = saved === 'dark' || (!saved && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  document.documentElement.dataset.palette = localStorage.getItem('noteesta-palette') || 'grove';
-  document.documentElement.dataset.readerBackground = localStorage.getItem('noteesta-reader-background') || 'canvas';
-} catch (_) {}
+{
+  const read = key => {
+    try { return localStorage.getItem('noteesta-' + key); } catch { return null; }
+  };
+  const root = document.documentElement.dataset;
+  const saved = read('theme');
+  const palette = read('palette');
+  root.palette = ${JSON.stringify(palettes)}.includes(palette) ? palette : '${defaultPalette}';
+  root.theme = saved === 'dark' || (!saved && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+  root.readerBackground = read('reader-background') || 'canvas';
+}
 `;
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
+    <html
+      lang="en"
+      className={daybookFonts}
+      data-palette={defaultPalette}
+      data-scroll-behavior="smooth"
+      suppressHydrationWarning
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body className={GeistSans.variable}>
+      <body>
         <AppProviders>{children}</AppProviders>
       </body>
     </html>

@@ -35,7 +35,8 @@ import { CollectionNavigation } from '@/components/collection-navigation';
 import { CreatePillDialog } from '@/components/create-pill-dialog';
 import { FileLibraryDialog } from '@/components/file-library-dialog';
 import { PillMetadataEditor } from '@/components/pill-metadata-editor';
-import { ReadingSettingsDialog, ThemePicker } from '@/components/appearance-controls';
+import { ControlTip, ReadingSettingsDialog, ThemePicker } from '@/components/appearance-controls';
+import { saveAppearance } from '@/lib/appearance';
 import { VisualCanvas } from '@/components/flow-visual';
 import { SourceIcon } from '@/components/source-icon';
 import { StudyMaterials } from '@/components/study-materials';
@@ -98,11 +99,6 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
     typeof document !== 'undefined'
       ? (document.documentElement.dataset.readerBackground ?? 'canvas')
       : 'canvas',
-  );
-  const [palette, setPalette] = useState(() =>
-    typeof document !== 'undefined'
-      ? (document.documentElement.dataset.palette ?? 'grove')
-      : 'grove',
   );
   const pillQuery = usePill(activeId);
   const libraryError =
@@ -212,16 +208,9 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
     notify('Collection deleted. Its Study Pills remain in your library.');
   }
 
-  function choosePalette(value: string) {
-    setPalette(value);
-    document.documentElement.dataset.palette = value;
-    localStorage.setItem('noteesta-palette', value);
-  }
-
   function chooseReaderBackground(value: string) {
     setReaderBackground(value);
-    document.documentElement.dataset.readerBackground = value;
-    localStorage.setItem('noteesta-reader-background', value);
+    saveAppearance('readerBackground', value);
   }
 
   function selectPill(id: string) {
@@ -401,7 +390,7 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
           </div>
           <div className="topbar-actions">
             <UserMenu />
-            <ThemePicker value={palette} onChange={choosePalette} />
+            <ThemePicker />
             <button
               type="button"
               className="quiet-button file-library-trigger"
@@ -417,15 +406,16 @@ function StudyShellContent({ initialPillId }: { initialPillId: string }) {
             >
               <SidebarSimpleIcon size={18} /> {focusMode ? 'Exit focus' : 'Focus mode'}
             </button>
-            <button
-              type="button"
-              className="icon-button min-w-[36px] min-h-[36px] rounded-[9px]"
-              onClick={() => setSettingsOpen(true)}
-              aria-label="Reading settings"
-              title="Reading settings"
-            >
-              <GearSixIcon size={19} />
-            </button>
+            <ControlTip label="Reading settings">
+              <button
+                type="button"
+                className="icon-button min-w-[36px] min-h-[36px] rounded-[9px]"
+                onClick={() => setSettingsOpen(true)}
+                aria-label="Reading settings"
+              >
+                <GearSixIcon size={19} />
+              </button>
+            </ControlTip>
             <button
               type="button"
               className="secondary-button min-h-[42px] rounded-[10px] whitespace-nowrap font-semibold export-button"

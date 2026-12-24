@@ -1,5 +1,37 @@
 import { expect, test, type Page } from '@playwright/test';
 
+test('sign-in works with storage blocked and motion reduced', async ({ page }) => {
+  await mockApi(page);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
+  await page.addInitScript(() =>
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new DOMException('Blocked', 'SecurityError');
+      },
+    }),
+  );
+  await page.goto('/login');
+  await expect(page.locator('html')).toHaveJSProperty('scrollWidth', 320);
+  await expect(page.locator('html')).toHaveAttribute('data-palette', 'mocha');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.getByLabel('Email', { exact: true }).fill('student-1@example.com');
+  await page.getByLabel('Password', { exact: true }).fill('correct-password');
+  await expect(page.locator('.auth-content')).toHaveCSS('transform', 'none');
+  await expect
+    .poll(() =>
+      page.locator('.auth-content').evaluate((el) => getComputedStyle(el, '::before').transform),
+    )
+    .toBe('none');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  const theme = page.getByRole('button', { name: 'Choose dashboard color theme' });
+  await expect(theme).toBeInViewport();
+  await expect(page.locator('html')).toHaveJSProperty('scrollWidth', 320);
+  await theme.click();
+  await page.getByRole('menuitemradio', { name: 'Fern' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-palette', 'fern');
+});
+
 async function mockApi(page: Page, requireGoogleEmail = false) {
   let userId = 'student-1';
   let tokenNumber = 0;
@@ -121,6 +153,14 @@ async function mockApi(page: Page, requireGoogleEmail = false) {
             ]
           : [],
       );
+    if (path === '/settings/ai') {
+      return json({
+        defaultGeneration: { provider: 'ollama', model: 'qwen3-vl:8b-instruct' },
+        keysEnabled: false,
+        providers: [],
+        models: [],
+      });
+    }
     return json([]);
   });
   return {
@@ -242,6 +282,7 @@ test('account menu uses full-width, evenly spaced rows', async ({ page }) => {
   expect(signOut.top - settings.bottom).toBe(signOutEverywhere.top - signOut.bottom);
   await rows.first().click({ position: { x: settings.width - 5, y: settings.height / 2 } });
   await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByRole('heading', { name: 'Default model' })).toBeVisible();
 });
 
 test('clears account data when signing in as another user', async ({ page }) => {

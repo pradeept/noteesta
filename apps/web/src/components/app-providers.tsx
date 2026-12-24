@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { usePathname } from 'next/navigation';
 import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster, toast } from 'sonner';
+import { Tooltip } from 'radix-ui';
 import {
   ApiError,
   connectSession,
@@ -103,12 +104,18 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   useEffect(() => (needsSession ? connectSession() : undefined), [needsSession]);
   return (
     <QueryClientProvider client={client}>
-      {children}
+      <Tooltip.Provider delayDuration={400}>{children}</Tooltip.Provider>
       <Toaster
         position="bottom-right"
         closeButton
         toastOptions={{
-          style: { background: 'var(--panel)', color: 'var(--ink)', borderColor: 'var(--line)' },
+          style: {
+            background: 'var(--panel)',
+            color: 'var(--ink)',
+            borderColor: 'var(--line)',
+            fontFamily: 'var(--day-body), sans-serif',
+            borderRadius: 14,
+          },
         }}
       />
     </QueryClientProvider>
