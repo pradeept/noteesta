@@ -26,7 +26,7 @@ The Markdown download is a representative export of the fixture, not a general M
 
 ## Design rationale
 
-The frontend-design and Impeccable product guidance informed readable line lengths, restrained chrome, native controls, consistent interaction states, and accessible preview behavior. These were different layout explorations, not just color themes. The current Next.js frontend takes its layout and color direction from Grove.
+These prototypes explored different layouts and interactions. For current colors, typography, controls and motion, follow the [UI design guide](../../DESIGN.md) and the production workspace with Grove selected.
 
 Geist Study draws on the [official Geist reference](https://vercel.com/geist/introduction) and [Geist typeface](https://vercel.com/font). It is an independent interpretation, not an official component implementation. To remain offline and dependency-free, it uses a locally installed Geist font when present, then Arial. Folio uses the system Georgia serif; Grove uses the shared sans-serif stack.
 
