@@ -1,6 +1,15 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CheckIcon,
+  XIcon,
+  ExamIcon,
+  TrophyIcon,
+  ArrowCounterClockwiseIcon,
+} from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession } from '@/components/app-providers';
 import { CitationButton } from '@/components/citation-button';
@@ -18,6 +27,7 @@ export default function QuizWorkspace({ pillId, onCitation }: Props) {
   const { flushNotes } = useNotesGuard();
   const key = ['user', user?.id, 'quizzes', pillId];
   const [open, setOpen] = useState('');
+  const listTitle = useRef<HTMLHeadingElement>(null);
   const [message, setMessage] = useState('');
   const list = useQuery({
     queryKey: key,
@@ -47,6 +57,7 @@ export default function QuizWorkspace({ pillId, onCitation }: Props) {
         onCitation={onCitation}
         close={() => {
           setOpen('');
+          requestAnimationFrame(() => listTitle.current?.focus());
           void refresh();
         }}
       />
@@ -54,6 +65,7 @@ export default function QuizWorkspace({ pillId, onCitation }: Props) {
   return (
     <section className="quiz-workspace">
       <h2>Create a quiz</h2>
+      <p className="quiz-hint">Choose what to practise from your saved notes.</p>
       {message && <p role="status">{message}</p>}
       {outline.isFetching ? (
         <p role="status">Loading saved topics…</p>
@@ -81,7 +93,9 @@ export default function QuizWorkspace({ pillId, onCitation }: Props) {
           />
         )
       )}
-      <h2 className="quiz-list-title">Saved quizzes</h2>
+      <h2 ref={listTitle} tabIndex={-1} className="quiz-list-title">
+        Saved quizzes
+      </h2>
       {list.isPending && <p role="status">Loading quizzes…</p>}
       {list.error && (
         <p role="alert">
@@ -95,15 +109,17 @@ export default function QuizWorkspace({ pillId, onCitation }: Props) {
       {retry.error && <p role="alert">{retry.error.message}</p>}
       <ul className="quiz-list">
         {list.data?.map((q) => (
-          <li key={q.id}>
+          <li key={q.id} data-status={q.status}>
+            <ExamIcon size={30} weight="duotone" aria-hidden="true" />
             <div>
               <strong>{q.title}</strong>
               <p>
-                {q.count} questions {q.difficulty && `· ${q.difficulty}`} ·{' '}
+                {q.count} {q.count === 1 ? 'question' : 'questions'}{' '}
+                {q.difficulty && `· ${q.difficulty}`} ·{' '}
                 {pending(q)
                   ? 'Generating…'
                   : q.status === 'failed'
-                    ? q.error
+                    ? q.error || 'Generation failed'
                     : q.answered === q.count
                       ? `Score ${q.score}/${q.count}`
                       : `${q.answered} answered`}
@@ -115,7 +131,12 @@ export default function QuizWorkspace({ pillId, onCitation }: Props) {
               </button>
             )}
             {q.status === 'failed' && (
-              <button type="button" disabled={retry.isPending} onClick={() => retry.mutate(q.id)}>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={retry.isPending}
+                onClick={() => retry.mutate(q.id)}
+              >
                 Retry quiz
               </button>
             )}
@@ -192,7 +213,7 @@ function QuizBuilder({
       className="quiz-builder"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!create.isPending) create.mutate();
+        if (selected.length && !create.isPending) create.mutate();
       }}
     >
       <fieldset className="quiz-topics" disabled={create.isPending}>
@@ -201,7 +222,8 @@ function QuizBuilder({
           <input
             id="quiz-whole-note"
             type="checkbox"
-            checked={roots.every((t) => selected.includes(t.id))}
+            checked={roots.length > 0 && roots.every((t) => selected.includes(t.id))}
+            disabled={!roots.length}
             onChange={(e) => setSelected(e.target.checked ? roots.map((t) => t.id) : [])}
           />
           <span>Whole note</span>
@@ -217,6 +239,13 @@ function QuizBuilder({
           {topics.map((t) => checkbox(t, 'outline'))}
         </details>
       </fieldset>
+      {!selected.length ? (
+        <p role="status">
+          {topics.length
+            ? 'Select at least one topic.'
+            : 'Add a heading to your notes to create a quiz.'}
+        </p>
+      ) : null}
       <fieldset className="quiz-settings" disabled={create.isPending}>
         <legend className="sr-only">Quiz settings</legend>
         <label className="field" htmlFor="quiz-count">
@@ -250,6 +279,7 @@ function QuizBuilder({
         className="primary-button"
         disabled={!selected.length || create.isPending}
       >
+        <ExamIcon size={20} aria-hidden="true" />
         {create.isPending ? 'Creating…' : 'Generate quiz'}
       </button>
     </form>
@@ -271,9 +301,21 @@ function TakeQuiz({
   });
   const [review, setReview] = useState<number | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const resetButton = useRef<HTMLButtonElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
   const quiz = query.data;
   const index = review ?? quiz?.answered ?? 0;
   const q = quiz?.questions[index];
+  const heading = useRef<HTMLHeadingElement>(null);
+  const feedback = useRef<HTMLDivElement>(null);
+  const answered = q?.selected !== undefined;
+  const ready = Boolean(quiz);
+  useEffect(() => {
+    if (!ready) return;
+    const target = answered ? feedback.current : heading.current;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'nearest' });
+  }, [index, answered, ready]);
   const save = useMutation({
     mutationFn: (choice: number | 'reset') =>
       choice === 'reset'
@@ -302,7 +344,7 @@ function TakeQuiz({
   return (
     <section className="quiz-workspace quiz-attempt">
       <button type="button" className="secondary-button" onClick={close}>
-        Back to quizzes
+        <ArrowLeftIcon size={18} /> Back to quizzes
       </button>
       {query.isLoading && <p role="status">Opening quiz…</p>}
       {query.error && (
@@ -328,12 +370,21 @@ function TakeQuiz({
           </div>
           {q && (
             <>
-              <h2>{q.question}</h2>
+              <progress
+                className="quiz-progress"
+                aria-label="Questions answered"
+                value={quiz.answered}
+                max={quiz.count}
+              />
+              <h2 ref={heading} tabIndex={-1}>
+                {q.question}
+              </h2>
               <div className="quiz-options">
                 {q.choices.map((choice, i) => (
                   <button
                     type="button"
                     key={choice}
+                    aria-pressed={q.selected === i}
                     disabled={save.isPending || q.selected !== undefined}
                     className={
                       q.correctIndex === i ? 'correct' : q.selected === i ? 'incorrect' : ''
@@ -342,11 +393,22 @@ function TakeQuiz({
                   >
                     <span>{String.fromCharCode(65 + i)}</span>
                     {choice}
+                    {q.correctIndex === i ? (
+                      <CheckIcon size={20} weight="bold" aria-label="Correct" />
+                    ) : q.selected === i ? (
+                      <XIcon size={20} aria-label="Incorrect" />
+                    ) : null}
                   </button>
                 ))}
               </div>
               {q.selected !== undefined && (
-                <div className="answer-feedback" role="status">
+                <div
+                  className="answer-feedback"
+                  ref={feedback}
+                  tabIndex={-1}
+                  role="status"
+                  data-correct={q.selected === q.correctIndex}
+                >
                   <strong>
                     {q.selected === q.correctIndex
                       ? 'Correct.'
@@ -365,32 +427,35 @@ function TakeQuiz({
                       />
                     </>
                   )}
-                  {q.citations?.map((citation, i) => (
-                    <CitationButton
-                      key={JSON.stringify(citation)}
-                      citation={citation}
-                      index={i + 1}
-                      onOpen={onCitation}
-                    />
-                  ))}
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    onClick={() => setReview(null)}
-                  >
+                  {q.citations?.length ? (
+                    <div className="material-citations">
+                      Sources{' '}
+                      {q.citations.map((citation, i) => (
+                        <CitationButton
+                          key={JSON.stringify(citation)}
+                          citation={citation}
+                          index={i + 1}
+                          onOpen={onCitation}
+                        />
+                      ))}
+                    </div>
+                  ) : null}
+                  <button type="button" className="primary-button" onClick={() => setReview(null)}>
                     {index + 1 === quiz.count ? 'View score' : 'Next question'}
+                    <ArrowRightIcon size={17} />
                   </button>
                 </div>
               )}
             </>
           )}
           {quiz.answered === quiz.count && !q && (
-            <>
-              <h2>
+            <div className="quiz-result">
+              <TrophyIcon size={44} weight="duotone" aria-hidden="true" />
+              <h2 tabIndex={-1} ref={heading}>
                 Score {quiz.score} / {quiz.count}
               </h2>
               {confirm ? (
-                <div>
+                <div className="quiz-confirm">
                   <p>Clear your answers and score for this quiz?</p>
                   <button
                     type="button"
@@ -403,17 +468,30 @@ function TakeQuiz({
                   <button
                     type="button"
                     className="secondary-button"
-                    onClick={() => setConfirm(false)}
+                    disabled={save.isPending}
+                    ref={cancelButton}
+                    onClick={() => {
+                      setConfirm(false);
+                      requestAnimationFrame(() => resetButton.current?.focus());
+                    }}
                   >
                     Cancel
                   </button>
                 </div>
               ) : (
-                <button type="button" className="secondary-button" onClick={() => setConfirm(true)}>
-                  Reset progress
+                <button
+                  type="button"
+                  className="secondary-button"
+                  ref={resetButton}
+                  onClick={() => {
+                    setConfirm(true);
+                    requestAnimationFrame(() => cancelButton.current?.focus());
+                  }}
+                >
+                  <ArrowCounterClockwiseIcon /> Reset progress
                 </button>
               )}
-            </>
+            </div>
           )}
         </>
       )}

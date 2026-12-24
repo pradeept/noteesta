@@ -3,13 +3,29 @@
 import { useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { motion, useReducedMotion } from 'motion/react';
-import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, FlagPennantIcon } from '@phosphor-icons/react';
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CheckIcon,
+  FlagPennantIcon,
+  ArrowsClockwiseIcon,
+  CardsIcon,
+  XIcon,
+  NotebookIcon,
+} from '@phosphor-icons/react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { CitationButton } from '@/components/citation-button';
 import { FlowVisual } from '@/components/flow-visual';
 import { ThreeDMaterial } from '@/components/three-d-material';
-import type { Citation, MaterialKey, StudyArtifact, VisualSpec } from '@/lib/types';
+import type {
+  Citation,
+  MaterialKey,
+  StudyArtifact,
+  VisualSpec,
+  Mcq,
+  TrueFalseQuestion,
+} from '@/lib/types';
 
 const QuizWorkspace = dynamic(() => import('@/components/quiz-workspace'));
 
@@ -122,19 +138,21 @@ export function StudyMaterials({
         key={active}
         initial={reduce ? false : { y: 6 }}
         animate={{ y: 0 }}
-        transition={{ duration: reduce ? 0 : 0.2, ease: [0.16, 1, 0.3, 1] }}
+        transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 26 }}
       >
         {active === 'flashcards' ? (
           <Flashcards artifact={artifact} onCitation={onCitation} />
         ) : null}
         {active === 'mcqs' ? (
           isDemo ? (
-            <Mcqs artifact={artifact} onCitation={onCitation} />
+            <PracticeQuestions questions={artifact.mcqs} binary={false} onCitation={onCitation} />
           ) : (
             <QuizWorkspace pillId={pillId} onCitation={onCitation} />
           )
         ) : null}
-        {active === 'trueFalse' ? <TrueFalse artifact={artifact} onCitation={onCitation} /> : null}
+        {active === 'trueFalse' ? (
+          <PracticeQuestions questions={artifact.trueFalse} binary onCitation={onCitation} />
+        ) : null}
         {active === 'roadmap' ? (
           <Roadmap
             artifact={artifact}
@@ -225,7 +243,6 @@ function Flashcards({
 }) {
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
-  const reduce = useReducedMotion();
   const card = artifact.flashcards[index];
   if (!card) return <EmptyMaterial label="flashcards" />;
 
@@ -240,47 +257,69 @@ function Flashcards({
     <section className="practice-panel" aria-labelledby="flashcard-heading">
       <div className="practice-heading">
         <div>
-          <p>
-            {index + 1} of {artifact.flashcards.length}
-          </p>
-          <h2 id="flashcard-heading">Recall it in your own words</h2>
+          <h2 id="flashcard-heading">
+            <CardsIcon weight="duotone" aria-hidden="true" /> Flashcards
+          </h2>
         </div>
-        <span>{revealed ? 'Answer' : 'Question'}</span>
+        <span role="status">
+          Card {index + 1} of {artifact.flashcards.length}
+        </span>
       </div>
-      <button type="button" className="flashcard" onClick={() => setRevealed((value) => !value)}>
-        <motion.span
-          key={`${index}-${revealed}`}
-          initial={reduce ? false : { y: 8 }}
-          animate={{ y: 0 }}
-          transition={{ duration: reduce ? 0 : 0.18 }}
-        >
-          {revealed ? card.back : card.front}
-        </motion.span>
-        <small>
-          {revealed ? 'Click to see the question' : 'Think first, then reveal the answer'}
-        </small>
+      <button
+        type="button"
+        className="flashcard"
+        aria-pressed={revealed}
+        onClick={() => setRevealed((value) => !value)}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+            event.preventDefault();
+            move(event.key === 'ArrowLeft' ? -1 : 1);
+          }
+        }}
+      >
+        <span key={card.id} className="card-sheet">
+          <span className="card-face" aria-hidden={revealed}>
+            <small>Question</small>
+            <strong>{card.front}</strong>
+            <span>
+              <ArrowsClockwiseIcon aria-hidden="true" /> Flip for answer
+            </span>
+          </span>
+          <span className="card-face card-back" aria-hidden={!revealed}>
+            <small>Answer</small>
+            <strong>{card.back}</strong>
+            <span>
+              <ArrowsClockwiseIcon aria-hidden="true" /> Flip for question
+            </span>
+          </span>
+        </span>
       </button>
+      <span className="sr-only" role="status">
+        {revealed ? card.back : card.front}
+      </span>
       <div className="practice-actions">
         <button
           type="button"
-          className="secondary-button min-h-[42px] rounded-[10px] whitespace-nowrap font-semibold"
+          className="secondary-button"
           onClick={() => move(-1)}
           aria-label="Previous flashcard"
+          disabled={artifact.flashcards.length === 1}
         >
           <ArrowLeftIcon size={17} /> Previous
         </button>
         <button
           type="button"
-          className="primary-button min-h-[42px] rounded-[10px] whitespace-nowrap font-semibold shadow-none"
+          className="primary-button"
           onClick={() => setRevealed((value) => !value)}
         >
           {revealed ? 'Show question' : 'Reveal answer'}
         </button>
         <button
           type="button"
-          className="secondary-button min-h-[42px] rounded-[10px] whitespace-nowrap font-semibold"
+          className="secondary-button"
           onClick={() => move(1)}
           aria-label="Next flashcard"
+          disabled={artifact.flashcards.length === 1}
         >
           Next <ArrowRightIcon size={17} />
         </button>
@@ -290,99 +329,100 @@ function Flashcards({
   );
 }
 
-function Mcqs({
-  artifact,
+function PracticeQuestions({
+  questions,
+  binary,
   onCitation,
 }: {
-  artifact: StudyArtifact;
+  questions: Mcq[] | TrueFalseQuestion[];
+  binary: boolean;
   onCitation: (citation: Citation) => void;
 }) {
-  const question = artifact.mcqs[0];
-  const [answer, setAnswer] = useState<number | null>(null);
-  if (!question) return <EmptyMaterial label="multiple-choice questions" />;
+  const [position, setPosition] = useState(0);
+  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const question = questions[position];
+  if (!question)
+    return (
+      <EmptyMaterial label={binary ? 'true or false questions' : 'multiple-choice questions'} />
+    );
+  const answer = answers[question.id];
+  const choices = 'choices' in question ? question.choices : ['True', 'False'];
+  const correctIndex = 'correctIndex' in question ? question.correctIndex : question.answer ? 0 : 1;
 
   return (
-    <section className="practice-panel" aria-labelledby="mcq-heading">
+    <section className="practice-panel" aria-labelledby="practice-question">
       <div className="practice-heading">
-        <div>
-          <p>Knowledge check</p>
-          <h2 id="mcq-heading">{question.question}</h2>
+        <div aria-live="polite">
+          <p>
+            {binary ? 'True or false' : 'Knowledge check'} · {position + 1} of {questions.length}
+          </p>
+          <h2 id="practice-question">
+            {'question' in question ? question.question : question.statement}
+          </h2>
         </div>
       </div>
-      <div className="quiz-options">
-        {question.choices.map((choice, index) => {
+      <div className={binary ? 'binary-options' : 'quiz-options'}>
+        {choices.map((choice, index) => {
           const selected = answer === index;
-          const correct = answer !== null && index === question.correctIndex;
+          const correct = answer !== undefined && index === correctIndex;
           return (
             <button
               type="button"
               key={choice}
               className={correct ? 'correct' : selected ? 'incorrect' : ''}
-              onClick={() => setAnswer(index)}
+              onClick={() => setAnswers({ ...answers, [question.id]: index })}
               aria-pressed={selected}
             >
-              <span>{String.fromCharCode(65 + index)}</span>
+              {binary ? null : <span>{String.fromCharCode(65 + index)}</span>}
               {choice}
-              {correct ? <CheckIcon size={18} weight="bold" aria-label="Correct" /> : null}
+              {correct ? (
+                <CheckIcon size={18} weight="bold" aria-label="Correct" />
+              ) : selected ? (
+                <XIcon size={18} aria-label="Incorrect" />
+              ) : null}
             </button>
           );
         })}
       </div>
-      {answer !== null ? (
-        <div className="answer-feedback" role="status">
+      {answer !== undefined ? (
+        <div className="answer-feedback" role="status" data-correct={answer === correctIndex}>
           <strong>
-            {answer === question.correctIndex
-              ? 'That is right.'
-              : `The answer is ${String.fromCharCode(65 + question.correctIndex)}.`}
+            {answer === correctIndex ? 'Correct.' : `Correct answer: ${choices[correctIndex]}.`}
           </strong>
           <p>{question.explanation}</p>
           <MaterialCitations citations={question.citations} onCitation={onCitation} />
         </div>
       ) : null}
-    </section>
-  );
-}
-
-function TrueFalse({
-  artifact,
-  onCitation,
-}: {
-  artifact: StudyArtifact;
-  onCitation: (citation: Citation) => void;
-}) {
-  const question = artifact.trueFalse[0];
-  const [answer, setAnswer] = useState<boolean | null>(null);
-  if (!question) return <EmptyMaterial label="true or false questions" />;
-
-  return (
-    <section className="practice-panel" aria-labelledby="tf-heading">
-      <div className="practice-heading">
-        <div>
-          <p>True or false</p>
-          <h2 id="tf-heading">{question.statement}</h2>
-        </div>
-      </div>
-      <div className="binary-options">
-        <button
-          type="button"
-          className="secondary-button min-h-[42px] rounded-[10px] whitespace-nowrap font-semibold"
-          onClick={() => setAnswer(true)}
-        >
-          True
-        </button>
-        <button
-          type="button"
-          className="secondary-button min-h-[42px] rounded-[10px] whitespace-nowrap font-semibold"
-          onClick={() => setAnswer(false)}
-        >
-          False
-        </button>
-      </div>
-      {answer !== null ? (
-        <div className="answer-feedback" role="status">
-          <strong>{answer === question.answer ? 'Correct.' : 'Take another look.'}</strong>
-          <p>{question.explanation}</p>
-          <MaterialCitations citations={question.citations} onCitation={onCitation} />
+      {questions.length > 1 ? (
+        <div className="question-actions">
+          <button
+            className="secondary-button"
+            type="button"
+            disabled={!position}
+            onClick={() => setPosition(position - 1)}
+          >
+            <ArrowLeftIcon /> Previous
+          </button>
+          {position + 1 < questions.length ? (
+            <button
+              className="primary-button"
+              type="button"
+              onClick={() => setPosition(position + 1)}
+            >
+              Next <ArrowRightIcon />
+            </button>
+          ) : (
+            <button
+              className="primary-button"
+              type="button"
+              onClick={() => {
+                setAnswers({});
+                setPosition(0);
+              }}
+            >
+              Start over
+            </button>
+          )}
         </div>
       ) : null}
     </section>
@@ -403,9 +443,11 @@ function Roadmap({
     <section className="practice-panel" aria-labelledby="roadmap-heading">
       <div className="practice-heading">
         <div>
-          <p>A sensible order</p>
-          <h2 id="roadmap-heading">Study this lesson in three passes</h2>
+          <h2 id="roadmap-heading">Study roadmap</h2>
         </div>
+        <span>
+          {artifact.roadmap.length} {artifact.roadmap.length === 1 ? 'step' : 'steps'}
+        </span>
       </div>
       <ol className="roadmap-list">
         {artifact.roadmap.map((item, index) => (
@@ -425,6 +467,7 @@ function Roadmap({
               onClick={() => onOpen(item.sectionId)}
             >
               {sectionIds.includes(item.sectionId) ? 'Open notes' : 'Section removed from notes'}
+              {sectionIds.includes(item.sectionId) ? <ArrowRightIcon aria-hidden="true" /> : null}
             </button>
           </li>
         ))}
@@ -440,6 +483,7 @@ function MaterialCitations({
   citations: Citation[];
   onCitation: (citation: Citation) => void;
 }) {
+  if (!citations.length) return null;
   return (
     <div className="material-citations">
       <span>Check the source</span>
@@ -458,6 +502,7 @@ function MaterialCitations({
 function EmptyMaterial({ label }: { label: string }) {
   return (
     <section className="empty-material">
+      <NotebookIcon weight="duotone" size={36} aria-hidden="true" />
       <h2>No {label} yet</h2>
       <p>Regenerate this Study Pill and include this material.</p>
     </section>
