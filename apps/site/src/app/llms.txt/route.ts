@@ -8,7 +8,9 @@ export function GET() {
 ## Start here
 
 - [Noteesta product and direction](${siteUrl}/llm): Full Markdown overview, current capabilities, plans, and limits.
-- [Public website](${siteUrl}/): Product film, current capabilities, and a collapsed changelog.
+- [Public website](${siteUrl}/): Product film and current capabilities.
+- [About](${siteUrl}/about): Project story and contributors.
+- [Changelog](${siteUrl}/changelog): Release notes and fixes.
 - [Interactive Study Pill example](${siteUrl}/app): Simulated uploads, photosynthesis notes, preset questions with cited answers, visuals, 3D, and practice. No account required.
 - [Source repository](https://github.com/pradeept/noteesta): Implementation and contribution history.
 - [Local setup](https://github.com/pradeept/noteesta#local-setup) and [Docker setup](https://github.com/pradeept/noteesta#docker): Run your own workspace. Ollama embeddings are required with every generation provider.

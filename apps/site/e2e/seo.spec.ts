@@ -106,7 +106,8 @@ test('crawler files list public pages and account routes are absent', async ({
   const xml = await sitemap.text();
   expect(xml).toContain('<loc>https://noteesta.com</loc>');
   expect(xml).toContain('<loc>https://noteesta.com/app</loc>');
-  expect(xml.match(/<loc>/g)).toHaveLength(2);
+  expect(xml).toContain('<loc>https://noteesta.com/about</loc>');
+  expect(xml).toContain('<loc>https://noteesta.com/changelog</loc>');
   const robots = await request.get('/robots.txt');
   expect(robots.ok()).toBe(true);
   expect(await robots.text()).toContain('Sitemap: https://noteesta.com/sitemap.xml');

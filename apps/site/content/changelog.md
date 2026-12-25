@@ -4,6 +4,7 @@
 
 ### Added
 
+- An [About page](/about) with the story behind Noteesta, contributor profiles, and ways to get involved.
 - Create multiple-choice quizzes from saved note headings, resume an attempt, and reset a completed quiz to practise the same questions again.
 - The public sample now includes preset questions in **Ask this Pill**, with answers linked to the sample sources.
 
@@ -12,10 +13,10 @@
 - Add YouTube videos to Study Pills by pasting a video link.
 - Product-focused social preview images and structured data for search engines.
 - A music-only product film showing the interactive Study Pill sample.
-- A changelog on the landing page, maintained in Markdown.
 
 ### Changed
 
+- The changelog now opens on its own page so reading release notes no longer shifts the landing page content.
 - The Wikipedia fact card now appears in the main Study Pill processing panel, below the title and progress indicator, instead of the library sidebar.
 - Docker Compose pulls the latest frontend and API images from Docker Hub. The worker uses the API image.
 - The workspace model selector automatically saves your default model to the database for future sessions.
