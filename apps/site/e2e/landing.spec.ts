@@ -81,10 +81,9 @@ test('GitHub and setup lead to the repository while the sample remains reachable
     .getByRole('link', { name: 'Changelog', exact: true })
     .focus();
   await page.keyboard.press('Enter');
-  await expect(page.locator('#changelog details')).toHaveAttribute('open', '');
-  await expect(
-    page.locator('#changelog').getByRole('heading', { name: 'Unreleased' }),
-  ).toBeVisible();
+  await expect(page).toHaveURL(/\/changelog$/);
+  await expect(page.getByRole('heading', { name: 'Unreleased' })).toBeVisible();
+  await page.goBack();
   await expect(page.locator('a[href="/app"]')).toHaveCount(4);
   await page.getByRole('link', { name: /Explore the notebook/ }).click();
   await expect(page).toHaveURL(/\/app\/?$/);
@@ -130,19 +129,29 @@ test('keyboard reveals the recall answer and FAQ responses', async ({ page }) =>
   }
 });
 
-test('Markdown release notes render on the server and open with a keyboard without JavaScript', async ({
+test('About welcomes contributors and links to the creator', async ({ page }) => {
+  await page.goto('/app');
+  await page.getByRole('link', { name: 'About', exact: true }).click();
+  await expect(page).toHaveURL(/\/about$/);
+  await expect(page.getByRole('main')).toContainText('help my sisters study');
+  await expect(page.getByText('pradeept.dev')).toHaveAttribute('href', 'https://pradeept.dev');
+  await expect(page.getByText('See all contributors on GitHub')).toHaveAttribute(
+    'href',
+    `${repository}/graphs/contributors`,
+  );
+});
+
+test('Markdown release notes open on their own page with a keyboard without JavaScript', async ({
   browser,
 }) => {
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
-  await page.goto('/');
-  const changelog = page.locator('#changelog details');
-  const summary = changelog.locator('summary');
-  await expect(changelog).not.toHaveAttribute('open', '');
-  await expect(changelog.getByRole('heading', { name: 'Unreleased' })).not.toBeVisible();
-  await summary.focus();
+  await page.goto('/#changelog');
+  await expect(page.getByRole('heading', { name: 'Unreleased' })).toHaveCount(0);
+  await page.locator('#changelog').focus();
   await page.keyboard.press('Enter');
-  await expect(changelog).toHaveAttribute('open', '');
+  await expect(page).toHaveURL(/\/changelog$/);
+  const changelog = page.getByRole('main');
   await expect(changelog.getByRole('heading', { name: 'Unreleased' })).toBeVisible();
   await expect(changelog.getByRole('heading', { name: '2026-11-12' })).toBeVisible();
   await expect(changelog.getByRole('list').first()).toHaveCSS('list-style-type', 'disc');
@@ -157,8 +166,6 @@ test('Markdown release notes render on the server and open with a keyboard witho
     'href',
     `${repository}#local-setup`,
   );
-  await page.keyboard.press('Space');
-  await expect(changelog).not.toHaveAttribute('open', '');
   await context.close();
 });
 
@@ -173,7 +180,7 @@ test('the approved film loads on demand and plays with native controls', async (
   const video = page.locator('video');
   await expect(video).toHaveAttribute('preload', 'none');
   await expect(video).toHaveAttribute('controls', '');
-  await page.locator('#changelog summary').click();
+  await page.getByText('Read the video description').click();
   expect(mediaRequests).toHaveLength(0);
   await page.getByRole('button', { name: 'Play the 43-second Noteesta film' }).click();
   await expect
@@ -188,9 +195,7 @@ test('the approved film loads on demand and plays with native controls', async (
 });
 
 for (const width of [320, 390, 760, 761, 768, 1024, 1440]) {
-  test(`landing navigation and expanded changelog fit at ${width}px`, async ({
-    page,
-  }, testInfo) => {
+  test(`landing navigation and project pages fit at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
@@ -206,22 +211,31 @@ for (const width of [320, 390, 760, 761, 768, 1024, 1440]) {
     await page
       .getByRole('contentinfo')
       .screenshot({ path: testInfo.outputPath(`footer-${width}.png`) });
-    await page.locator('#changelog summary').click();
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-    ).toBe(true);
-    await page
-      .locator('#changelog')
-      .screenshot({ path: testInfo.outputPath(`changelog-${width}.png`) });
+    await page.locator('#changelog').click();
+    for (const route of ['changelog', 'about']) {
+      if (route === 'about') await page.getByRole('link', { name: 'About', exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(`/${route}$`));
+      await page
+        .locator('main img')
+        .evaluateAll((images) =>
+          Promise.allSettled(images.map((image) => (image as HTMLImageElement).decode())),
+        );
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+      await page.screenshot({ path: testInfo.outputPath(`${route}-${width}.png`), fullPage: true });
+    }
   });
 }
 
 test('the page reflows at 200% zoom', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/');
-  await page.addStyleTag({ content: 'html { zoom: 2; }' });
-  await page.locator('#changelog summary').click();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-    true,
-  );
+  await page.emulateMedia({ colorScheme: 'dark' });
+  for (const route of ['/', '/changelog', '/about']) {
+    await page.goto(route);
+    await page.addStyleTag({ content: 'html { zoom: 2; }' });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+  }
 });

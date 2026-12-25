@@ -71,7 +71,7 @@
     min-height: 600px;
     gap: 6%;
   }
-  :is(h1, h2, h3):not(.marketing-changelog-document *) {
+  :is(h1, h2, h3) {
     margin-bottom: 18px;
     font: 700 26px/1.04 var(--heading);
     letter-spacing: -0.045em;
@@ -80,7 +80,7 @@
   h1#hero-title {
     font-size: clamp(54px, 6.4vw, 88px);
   }
-  .section h2:not(.marketing-changelog-document *) {
+  .section h2 {
     font-size: clamp(36px, 4.3vw, 60px);
   }
   h1 em {
@@ -332,11 +332,15 @@
       font-size: 16px;
       margin-bottom: 12px;
     }
-    .marketing-changelog {
-      margin: 0;
-      padding: 0;
-      font-size: 16px;
+    #changelog {
+      display: block;
+      padding-block: 12px;
+      color: var(--m-green);
+      font-weight: 700;
       border-top: 1px solid var(--m-line);
+      &:hover {
+        text-decoration: underline;
+      }
     }
     summary {
       font-weight: 700;

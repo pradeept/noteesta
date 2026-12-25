@@ -18,7 +18,9 @@ export function GET() {
 
 Read this page for product context. Open the sample Study Pill to inspect what visitors can see. Use the source repository for implementation details.
 
-- [Public landing page](${siteUrl}/): Product film, current capabilities, setup links, and a collapsed changelog.
+- [Public landing page](${siteUrl}/): Product film, current capabilities, and setup links.
+- [About](${siteUrl}/about): Project story and contributors.
+- [Changelog](${siteUrl}/changelog): Release notes and fixes.
 - [Interactive Study Pill example](${siteUrl}/app): A simulated upload and preparation journey with selectable materials, short note chapters, source excerpts, an interactive flow visual, a 3D chloroplast, flashcards, and quizzes. Visitors can jump directly to the sample. It uses bundled content with no backend requests, real uploads, or saved input.
 - [Noteesta intro video](/media/noteesta-intro.mp4): A 43-second, music-only product reveal showing the interactive sample, also available on the homepage.
 - [Source repository](https://github.com/pradeept/noteesta): Implementation and setup details.

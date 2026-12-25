@@ -4,7 +4,7 @@ import { NotebookSample, EvidenceButton } from '@/components/notebook-sample';
 import './daybook.css';
 import { SiteFooter } from '@/components/site-footer';
 import { IntroVideo } from '@/components/intro-video';
-import { Changelog } from '@/components/changelog';
+import { SiteHeader } from '@/components/site-header';
 import { lectureCitation, slidesCitation, oxygenNote } from '@/lib/fixtures';
 import { publicPageMetadata, siteDescription, siteTitle } from '@/lib/seo';
 import { siteUrl } from '@/lib/site-url';
@@ -101,7 +101,9 @@ function ProductTour() {
             </p>
           </details>
         </div>
-        <Changelog />
+        <Link id="changelog" href="/changelog">
+          Changelog <span aria-hidden="true">→</span>
+        </Link>
       </div>
     </section>
   );
@@ -201,25 +203,7 @@ export default function Home() {
           __html: JSON.stringify(structuredData).replace(/</g, '\\u003c'),
         }}
       />
-      <a className="marketing-skip" href="#main-content">
-        Skip to content
-      </a>
-      <header className="wrap">
-        <Link className="marketing-wordmark" href="/" aria-label="Noteesta home">
-          <span className="marketing-mark" aria-hidden="true">
-            n
-          </span>
-          <span>noteesta</span>
-        </Link>
-        <nav aria-label="Main navigation">
-          <a href="#how-it-works">How it works</a>
-          <a href="#tools">Study tools</a>
-          <a href="#faq">FAQ</a>
-        </nav>
-        <Link className="primary" href="/app">
-          Try sample →
-        </Link>
-      </header>
+      <SiteHeader />
       <main id="main-content" tabIndex={-1}>
         <section className="hero section wrap" aria-labelledby="hero-title">
           <div>
