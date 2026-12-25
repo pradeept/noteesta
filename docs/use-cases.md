@@ -6,7 +6,7 @@ The text below describes current behavior. The SVGs and editable Mermaid sources
 
 ## 1. Create a Study Pill and select sources
 
-A student uploads files, pastes a YouTube video link, or combines both in one Study Pill. They then select a generation model and choose study materials. Existing library files cannot yet be selected for a new Pill. The API stores the sources/settings and returns a queued Pill with HTTP 202.
+A student can combine uploaded files, a YouTube video, and [public website pages](website-sources.md) in one Study Pill. They then select a generation model and choose study materials. Existing library files cannot yet be selected for a new Pill. The API stores the sources/settings and returns a queued Pill with HTTP 202.
 
 ![Create a Study Pill and select sources](diagrams/01-create-study-pill.svg)
 
@@ -28,7 +28,9 @@ Noteesta builds notes and optional study materials from the Pill’s selected so
 
 ## 3. Read notes, inspect a visual, and follow evidence
 
-A calm reading surface preserves context while making diagrams and source references accessible.
+Use the section list to jump through the notes. The current section is highlighted as you read. Open a citation to check the source, then press Escape to return to the reference.
+
+**Theme** changes the workspace palette. Grove is the default; Mocha, Fern, Clay, and Ocean are also available. In a Pill, open **Reading settings** to adjust text size, choose **Canvas**, **Warm paper**, or **Soft mist**, and switch between light and dark mode. The page background is independent of the palette.
 
 ![Read notes, inspect a visual, and follow evidence](diagrams/03-read-and-preview.svg)
 
@@ -40,14 +42,16 @@ A calm reading surface preserves context while making diagrams and source refere
 
 ## 4. Select and use optional study materials
 
-Flashcards, MCQs, true-or-false questions, roadmap, and interactive 3D are selected before generation. Practice materials use the Pill's saved generation model. Interactive 3D uses the configured Ollama model for its cited brief and a separate OpenAI scene model.
+Choose flashcards, true-or-false questions, a roadmap, or interactive 3D when creating a Pill. Multiple-choice quizzes are available separately once the notes are ready.
 
 ![Select and use optional study materials](diagrams/04-optional-materials.svg)
 
 [Editable Mermaid source](diagrams/04-optional-materials.mmd)
 
-- **No extras selected:** Generate and show notes with visuals only. Do not reserve empty tabs.
-- **Roadmap:** An ordered study checklist linked to relevant sections; not a separate scheduling product.
+- **Flashcards:** Focus the card and press Space to flip it. Use the left and right arrow keys to move through the deck.
+- **True or false:** Answer a question to see its explanation and available sources. Move back and forth to review answers within the activity.
+- **Quizzes:** Choose the whole note or specific headings, then set the question count and difficulty. Open **Saved quizzes** to resume an attempt. After completing a quiz, **Reset progress** clears the score and answers but keeps the same questions.
+- **Roadmap:** Follow the steps in order or open a step’s linked section directly.
 - **3D:** Ready scenes load through the owner-scoped `/api/v1/pills/{pill_id}/three-d` route. Unsuitable sources or a generation failure can leave 3D unavailable while the other materials remain usable.
 
 ## 5. Export a portable study pack
@@ -65,6 +69,8 @@ FastAPI builds the ready Pill's ZIP during the export request. It contains a sin
 ## 6. Ask about the current Study Pill
 
 Targeted retrieval is for questions about the selected Pill, distinct from full-source note generation.
+
+In the [public sample](https://noteesta.com/app), **Ask this Pill** offers preset questions and cited answers from bundled materials. It does not send questions to a model. Sample progress lasts only for the current visit.
 
 FastAPI embeds the question with Ollama, applies user/Pill filters inside Atlas Vector Search, and asks the generation provider/model saved on the Pill to answer from the retrieved passages. A response without sufficient evidence reports that limitation.
 

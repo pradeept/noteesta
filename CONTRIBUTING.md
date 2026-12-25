@@ -5,7 +5,7 @@ For UI changes, follow the [product principles](PRODUCT.md) and [UI design guide
 
 ## Local setup (development)
 
-Install **Git**, **Node.js 24**, **pnpm 11.8.0**, **Python 3.11+**, and **[uv](https://docs.astral.sh/uv/getting-started/installation/)**. Set up [MongoDB Atlas](docs/self-hosting.md#atlas-vector-search) and [pull the models into host Ollama](#use-ollama-running-on-your-host).
+Install **Git**, **Node.js 24**, **pnpm 11.8.0**, **Python 3.11+**, and **[uv](https://docs.astral.sh/uv/getting-started/installation/)**. Set up [MongoDB Atlas](docs/self-hosting.md#atlas-vector-search) and [pull the models into host Ollama](README.md#use-ollama-running-on-your-host-option-1).
 
 ```bash
 git clone https://github.com/pradeept/noteesta.git
@@ -169,7 +169,7 @@ Optional live generation evaluations and package-build checks are in the [self-h
 
 See [the changelog](apps/site/content/changelog.md) for authentication, in-place editing, BYOK, and other updates. This Markdown file also renders in the landing page’s collapsed Changelog.
 
-Add entries under `Unreleased`, then move them to a dated heading when released. Rebuild and deploy the web app to publish the updated notes; no component changes are required.
+Add entries under `Unreleased`, then move them to a dated heading when released. Rebuild and deploy `apps/site` to publish the updated notes on the landing page.
 
 ## Current limits
 
@@ -177,6 +177,6 @@ Add entries under `Unreleased`, then move them to a dated heading when released.
 - Paste public HTML links and review directly linked pages on the same website. Website imports do not run JavaScript or sign in; regeneration reuses saved text.
 - The source library supports downloading and deleting originals. Reusing a library file in a new Pill is not implemented; regeneration needs the originals to remain available.
 - ZIP exports contain `notes.md`, practice materials, and PNG visuals. Original uploads and interactive 3D models are excluded.
-- The public sample has no real uploads, backend calls, or saved progress. Use your self-hosted workspace for your own materials.
+- The public sample uses bundled sources and preset Ask responses. It makes no study API calls and keeps progress only for the current visit. Use your self-hosted workspace for uploads and free-form questions.
 
 The [original hackathon plan](docs/plan.md) and [HTML prototypes](docs/prototypes/README.md) preserve proposed behavior; the implementation and current architecture guide describe what is available today.

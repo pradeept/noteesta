@@ -30,9 +30,13 @@ TanStack Query owns workspace server data with user-scoped keys, targeted mutati
 2. The worker loads that Pill and extracts its sources, including supported files, YouTube videos, and public HTML pages. Canonical extraction JSON is stored in object storage. Website imports use HTTPX with public-address connection pinning and local Trafilatura extraction; successful website snapshots are reused on regeneration. Website fetch/extraction failures are recorded per source and skipped if other sources remain readable.
 3. Every extracted text chunk is analyzed with its source ID, name, and locator. This runs sequentially. The pipeline retains the complete set of analyses for synthesis.
 4. Chunks are embedded and indexed in MongoDB before note synthesis. The vector prefilters use `user_id` and `pill_id`. Full-source synthesis uses all chunk analyses rather than a top-k retrieval result.
-5. The selected provider synthesizes cited notes and then selected flashcards, MCQs, true-or-false questions, and roadmap items. MCQ generation targets two or five questions based on note depth and allows up to two supplemental requests.
+5. The selected provider synthesizes cited notes and then any selected flashcards, true-or-false questions, and roadmap items.
 6. The worker attempts a structured visual specification and renders it to PNG using application code. If selected, interactive 3D uses the same resolved provider for its spatial brief and scene code. Visual or 3D failure can leave the rest of the Pill usable.
 7. The final structured artifact, source status, progress, and processing duration are saved on the Pill in MongoDB. Scene code and the cited 3D handoff live in `pill_three_d`; PNGs stay in object storage. The browser polls the Pill route and fetches scene code when needed.
+
+## On-demand quizzes
+
+The workspace loads topics from the current saved note revision. Creating a quiz queues a separate generation task with the selected topics, question count, and difficulty. If the notes have changed since the topics were loaded, the API returns 409 so the learner can review the new outline. MongoDB stores questions and attempt progress in `pill_quizzes`. A completed attempt can be reset without regenerating questions. The public sample uses bundled questions and keeps answers in React state.
 
 ## Chat and export
 

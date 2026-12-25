@@ -49,6 +49,14 @@ The local base URL is `http://localhost:8000/api/v1`. FastAPI serves interactive
 | PATCH | `/pills/{pill_id}` | Update title, description, tags, or collection membership |
 | PATCH | `/pills/bulk/collection` | Move up to 100 Pill IDs to an owned collection, or remove membership |
 | GET | `/pills/{pill_id}/three-d` | Return saved scene code for a ready Pill with an available 3D artifact |
+| GET | `/pills/{pill_id}/quizzes/topics` | List topics and the current saved note revision |
+| GET | `/pills/{pill_id}/quizzes` | List saved quizzes and attempt progress |
+| POST | `/pills/{pill_id}/quizzes` | Queue a quiz for the selected topics and note revision; return 202 |
+| GET | `/pills/{pill_id}/quizzes/{quiz_id}` | Load questions and the current attempt |
+| POST | `/pills/{pill_id}/quizzes/{quiz_id}/retry` | Retry failed quiz generation |
+| PUT | `/pills/{pill_id}/quizzes/{quiz_id}/answer` | Record a choice for the current attempt |
+| GET | `/pills/{pill_id}/quizzes/{quiz_id}/questions/{index}/passage` | Load the saved note passage for an answered question, when available |
+| POST | `/pills/{pill_id}/quizzes/{quiz_id}/reset` | Start a new attempt with the same questions after completion |
 | POST | `/pills/{pill_id}/chat` | Answer a question using scoped retrieval and the Pill's saved generation choice |
 | POST | `/pills/{pill_id}/retry` | Requeue a failed or ready Pill with its saved sources/settings/model; return 202 |
 | POST | `/pills/{pill_id}/export` | Return the ready Pill's Markdown and PNG assets as a ZIP |
