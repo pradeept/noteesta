@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Popover } from 'radix-ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useSession } from '@/components/app-providers';
@@ -259,18 +260,31 @@ export function HomeDashboard() {
             </p>
             <Link href="/settings">Manage models and API keys</Link>
             {generationOptions.some((option) => !option.available) ? (
-              <details className="home-generation-availability">
-                <summary>Unavailable models</summary>
-                <ul>
-                  {generationOptions
-                    .filter((option) => !option.available)
-                    .map((option) => (
-                      <li key={`${option.provider}:${option.model}`}>
-                        <strong>{option.label}</strong>: {option.reason}
-                      </li>
-                    ))}
-                </ul>
-              </details>
+              <Popover.Root modal>
+                <Popover.Trigger className="home-generation-availability">
+                  Unavailable models
+                </Popover.Trigger>
+                <Popover.Portal>
+                  <div className="dialog-overlay" aria-hidden="true" />
+                </Popover.Portal>
+                <Popover.Portal>
+                  <Popover.Content
+                    aria-label="Unavailable models"
+                    className="home-unavailable-models"
+                    align="start"
+                    sideOffset={6}
+                    collisionPadding={12}
+                  >
+                    <ul>
+                      {generationOptions
+                        .filter((option) => !option.available)
+                        .map((option) => (
+                          <li key={`${option.provider}:${option.model}`}>{option.label}</li>
+                        ))}
+                    </ul>
+                  </Popover.Content>
+                </Popover.Portal>
+              </Popover.Root>
             ) : null}
           </div>
         </section>

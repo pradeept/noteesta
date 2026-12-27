@@ -123,7 +123,7 @@ describe('workspace generation model', () => {
     );
     expect(api.updateAISettings).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByText('Unavailable models'));
-    expect(screen.getByText(/Add your Anthropic key in Settings/)).toBeTruthy();
+    expect(screen.getByRole('listitem').textContent).toBe('Anthropic · Sonnet 5.5');
   });
 
   it('waits for the save before allowing another choice or creating a Pill', async () => {
@@ -189,9 +189,13 @@ describe('workspace generation model', () => {
     expect(picker.closest('label')?.nextElementSibling).toBe(alert);
     expect(picker.getAttribute('aria-describedby')).toBe(alert.id);
     expect(picker.disabled).toBe(true);
+    fireEvent.click(screen.getByText('Unavailable models'));
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(
+      generationOptions.map((option) => option.label),
+    );
   });
 
-  it('keeps the selector usable and shows pull instructions for a missing model', async () => {
+  it('keeps the selector usable and disables a missing model', async () => {
     const [missing, ...remaining] = generationOptions;
     const reason = `Run ollama pull ${missing.model} first.`;
     vi.mocked(api.listGenerationOptions).mockResolvedValue([
@@ -203,8 +207,6 @@ describe('workspace generation model', () => {
     const picker = await loadedPicker();
     await waitFor(() => expect(picker.disabled).toBe(false));
     expect(screen.queryByRole('alert')).toBeNull();
-    fireEvent.click(screen.getByText('Unavailable models'));
-    expect(screen.getByText(`: ${reason}`)).toBeTruthy();
     expect(screen.getByRole<HTMLOptionElement>('option', { name: /Ollama · Qwen/ }).disabled).toBe(
       true,
     );

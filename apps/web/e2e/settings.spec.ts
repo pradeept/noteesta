@@ -125,6 +125,23 @@ test('personal-key settings work across reloads and mobile layouts', async ({ pa
   await page.goto('/');
   const workspaceModel = page.getByRole('combobox', { name: 'Generation model', exact: true });
   await expect(workspaceModel).toHaveValue('openai:gpt-6-astra');
+  const availability = page.getByRole('button', { name: 'Unavailable models' });
+  const reasons = page.getByRole('dialog', { name: 'Unavailable models' });
+  const library = page.locator('#home-pills-title');
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 720 });
+    await availability.focus();
+    const before = await library.boundingBox();
+    await page.keyboard.press('Enter');
+    await expect(reasons).toBeInViewport({ ratio: 1 });
+    expect(await library.boundingBox()).toEqual(before);
+    const backdrop = page.locator('.dialog-overlay');
+    await expect(backdrop).toBeVisible();
+    if (width === 320) await page.mouse.click(5, 5);
+    else await page.keyboard.press('Escape');
+    await expect(backdrop).toBeHidden();
+    await expect(availability).toBeFocused();
+  }
   await workspaceModel.selectOption('ollama:qwen3-vl:8b-instruct');
   await expect(workspaceModel).toBeEnabled();
   expect(defaultGeneration).toEqual({ provider: 'ollama', model: 'qwen3-vl:8b-instruct' });
