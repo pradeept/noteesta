@@ -4900,20 +4900,41 @@ html[data-theme='dark'] .notes-prose span:is([style*='#b91c1c'], [style*='rgb(18
     color: var(--danger);
   }
   .home-generation-availability {
+    display: block;
     margin-top: 6px;
     color: var(--muted);
     font-size: 12px;
-  }
-  .home-generation-availability summary {
-    width: fit-content;
     cursor: pointer;
     text-decoration: underline;
     text-underline-offset: 2px;
   }
-  .home-generation-availability ul {
-    margin: 8px 0 0;
-    padding-left: 18px;
+  .home-generation-availability::before {
+    content: '▸ ' / '';
+  }
+  .home-generation-availability[aria-expanded='true']::before {
+    content: '▾ ' / '';
+  }
+  .home-unavailable-models {
+    z-index: var(--z-modal);
+    width: min(340px, var(--radix-popover-content-available-width));
+    max-height: min(18rem, var(--radix-popover-content-available-height));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+    padding: 4px 16px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel);
+    color: var(--ink);
+    font-size: 0.875rem;
     line-height: 1.5;
+  }
+  .home-unavailable-models li {
+    padding-block: 10px;
+    font-weight: 700;
+  }
+  .home-unavailable-models li + li {
+    border-top: 1px solid var(--line);
   }
   .home-welcome h1 {
     margin: 0;
