@@ -1,0 +1,57 @@
+name: Release Noteesta
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.event.created && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      # Use main's tooling even when the release targets an older commit.
+      - name: Check out main with all branches and tags
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate release tag and main ancestry
+        run: node .github/scripts/release-notes.mjs validate
+
+      - name: Check for an existing release
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          exists=$(gh api graphql -F owner='{owner}' -F repo='{repo}' -F tag="$TAG" \
+            -f query='query($owner:String!, $repo:String!, $tag:String!) {
+              repository(owner:$owner, name:$repo) { release(tagName:$tag) { id } }
+            }' --jq '.data.repository.release != null')
+          echo "exists=$exists" >> "$GITHUB_OUTPUT"
+
+      - name: Generate release notes from Git history
+        if: steps.existing.outputs.exists == 'false'
+        run: node .github/scripts/release-notes.mjs generate > "$RUNNER_TEMP/notes.md"
+
+      - name: Publish Noteesta release
+        if: steps.existing.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" --verify-tag \
+            --title "Noteesta $TAG" --notes-file "$RUNNER_TEMP/notes.md"

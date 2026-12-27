@@ -11,3 +11,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 ## Frontend changes
 
 Before changing `apps/web` or `apps/site` UI, read [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md). Use the workspace with Grove selected as the visual reference, including for the public site and demo. Preserve saved appearance choices and reduced-motion behavior.
+
+## Commit messages
+
+Before suggesting, writing, reviewing or amending a commit message (including squash titles), follow the [Noteesta commit skill](.agents/skills/noteesta-commits/SKILL.md). Use `type(scope): summary` and describe one outcome per subject. Each non-merge subject becomes one release-note entry.

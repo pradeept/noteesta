@@ -1,4 +1,4 @@
-name: Publish Docker images
+name: Publish Docker images for both arm and amd architecture
 
 on:
   pull_request:
@@ -19,26 +19,25 @@ env:
 jobs:
   build:
     if: github.event.pull_request.merged == true
-    name: Build ${{ matrix.image }} (${{ matrix.arch }})
+    name: Build ${{ matrix.image }} (${{ matrix.arch }}) on ${{matrix.runner}}
     strategy:
       fail-fast: false
+      # matrix let us run multiple jobs parallely 
+      # this will run web-amd64, web-arm64, api-amd64, api-arm64
       matrix:
         image: [web, api]
+        arch: [amd64, arm64]
         include:
           - arch: amd64
             runner: ubuntu-24.04
           - arch: arm64
             runner: ubuntu-24.04-arm
-        # Explicit architecture axis keeps one image/platform on each runner.
-        arch: [amd64, arm64]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
+    timeout-minutes: 30
     env:
       IMAGE: ${{ matrix.image }}
       ARCH: ${{ matrix.arch }}
     steps:
-      # Only the commit already merged into main is trusted with registry access.
-      # Never replace this ref with pull_request.head.sha or a fork's branch.
       - name: Check out merged main commit
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
